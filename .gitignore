@@ -1,0 +1,7 @@
+.DS_Store
+.verification/
+verification-*.png
+screenshot-*.png
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/

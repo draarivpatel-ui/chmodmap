@@ -1,0 +1,14 @@
+{
+  "name": "chmodmap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline-first POSIX chmod, special bits, umask, and effective access simulator.",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test tests/chmodmap.test.mjs",
+    "check": "node --check src/chmod_engine.js && node --check src/app.js && node --check sw.js && node --check tests/chmodmap.test.mjs"
+  },
+  "license": "MIT",
+  "dependencies": {},
+  "devDependencies": {}
+}

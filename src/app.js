@@ -1,0 +1,651 @@
+(function runChmodMapApp() {
+  'use strict';
+
+  const engine = globalThis.ChmodMapEngine;
+  const STORAGE_KEY = 'chmodmap.workspace.v1';
+  const UMASK_EXAMPLES = [0o011, 0o022, 0o027];
+
+  if (!engine) {
+    throw new Error('ChmodMap engine did not load');
+  }
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function makeDefaultState() {
+    return {
+      mode: 0o644,
+      objectType: 'file',
+      umask: 0o022,
+      symbolic: '',
+      targetName: 'deploy.sh',
+      childOwnedByActor: false,
+      theme: window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark',
+      presetId: null
+    };
+  }
+
+  const state = makeDefaultState();
+
+  const elements = {
+    themeToggle: byId('themeToggle'),
+    octalReadout: byId('octalReadout'),
+    lsPreview: byId('lsPreview'),
+    binaryReadout: byId('binaryReadout'),
+    presetList: byId('presetList'),
+    targetNameInput: byId('targetNameInput'),
+    octalInput: byId('octalInput'),
+    umaskInput: byId('umaskInput'),
+    symbolicInput: byId('symbolicInput'),
+    applySymbolicButton: byId('applySymbolicButton'),
+    formError: byId('formError'),
+    octalCommand: byId('octalCommand'),
+    symbolicCommand: byId('symbolicCommand'),
+    copyOctalCommand: byId('copyOctalCommand'),
+    copySymbolicCommand: byId('copySymbolicCommand'),
+    specialStateBadge: byId('specialStateBadge'),
+    bitStrip: byId('bitStrip'),
+    cycleUmaskButton: byId('cycleUmaskButton'),
+    newFileMode: byId('newFileMode'),
+    newDirMode: byId('newDirMode'),
+    inverseUmask: byId('inverseUmask'),
+    umaskDiagram: byId('umaskDiagram'),
+    childOwnedInput: byId('childOwnedInput'),
+    accessMatrixBody: byId('accessMatrixBody'),
+    accessExplanation: byId('accessExplanation'),
+    hardenButton: byId('hardenButton'),
+    findingsList: byId('findingsList'),
+    downloadCsvButton: byId('downloadCsvButton'),
+    downloadMarkdownButton: byId('downloadMarkdownButton'),
+    downloadJsonButton: byId('downloadJsonButton'),
+    copyJsonButton: byId('copyJsonButton'),
+    restoreText: byId('restoreText'),
+    restoreTextButton: byId('restoreTextButton'),
+    restoreFileButton: byId('restoreFileButton'),
+    restoreFileInput: byId('restoreFileInput'),
+    restoreError: byId('restoreError'),
+    toast: byId('toast'),
+    statusLive: byId('statusLive')
+  };
+
+  function workspaceFromState() {
+    return engine.exportWorkspace(state);
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, engine.serializeWorkspace(state));
+    } catch (error) {
+      return undefined;
+    }
+    return undefined;
+  }
+
+  function assignRestoredState(restored) {
+    state.mode = engine.parseOctalMode(restored.mode, 'restored mode');
+    state.objectType = restored.objectType;
+    state.umask = engine.parseUmask(restored.umask);
+    state.symbolic = restored.symbolic;
+    state.targetName = restored.targetName;
+    state.childOwnedByActor = restored.childOwnedByActor;
+    state.theme = restored.theme;
+    state.presetId = restored.presetId;
+  }
+
+  function loadState() {
+    let raw = null;
+    try {
+      raw = localStorage.getItem(STORAGE_KEY);
+    } catch (error) {
+      return;
+    }
+    if (!raw) return;
+    try {
+      assignRestoredState(engine.restoreWorkspace(raw));
+    } catch (error) {
+      return;
+    }
+  }
+
+  function announce(message) {
+    elements.statusLive.textContent = message;
+  }
+
+  function showToast(message) {
+    elements.toast.textContent = message;
+    elements.toast.classList.add('is-visible');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(function hideToast() {
+      elements.toast.classList.remove('is-visible');
+    }, 2600);
+    announce(message);
+  }
+
+  function setError(element, message) {
+    if (!message) {
+      element.hidden = true;
+      element.textContent = '';
+      return;
+    }
+    element.hidden = false;
+    element.textContent = message;
+  }
+
+  function syncInput(input, value) {
+    if (document.activeElement !== input && input.value !== value) {
+      input.value = value;
+    }
+  }
+
+  function copyText(text, successMessage) {
+    function fallbackCopy() {
+      const scratch = document.createElement('textarea');
+      scratch.value = text;
+      scratch.setAttribute('readonly', '');
+      scratch.className = 'visually-hidden';
+      document.body.appendChild(scratch);
+      scratch.select();
+      let copied = false;
+      try {
+        copied = document.execCommand('copy');
+      } catch (error) {
+        copied = false;
+      }
+      scratch.remove();
+      showToast(copied ? successMessage : 'Copy failed. Select the text manually.');
+    }
+
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function copied() {
+        showToast(successMessage);
+      }, fallbackCopy);
+    } else {
+      fallbackCopy();
+    }
+  }
+
+  function downloadText(filename, text, type) {
+    const blob = new Blob([text], { type });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function revoke() {
+      URL.revokeObjectURL(url);
+    }, 500);
+  }
+
+  function renderPresetList() {
+    elements.presetList.innerHTML = engine.STARTER_PRESETS.map(function renderPreset(preset) {
+      const active = state.presetId === preset.id ? ' is-active' : '';
+      return '<button type="button" class="preset-button' + active + '" data-preset-id="' + escapeHtml(preset.id) + '" aria-pressed="' + (state.presetId === preset.id ? 'true' : 'false') + '">' +
+        '<span class="preset-name">' + escapeHtml(preset.title) + '</span>' +
+        '<span class="preset-mode">' + escapeHtml(engine.formatOctal(preset.mode)) + '</span>' +
+        '<span class="preset-summary">' + escapeHtml(preset.summary) + '</span>' +
+        '</button>';
+    }).join('');
+  }
+
+  function renderBitStrip(simulation) {
+    elements.bitStrip.innerHTML = simulation.bits.map(function renderBit(bit) {
+      return '<div class="bit-cell' + (bit.set ? ' is-set' : '') + '" title="' + escapeHtml(bit.label) + '">' +
+        '<span class="bit-value">' + (bit.set ? '1' : '0') + '</span>' +
+        '<span class="bit-name">' + escapeHtml(bit.key) + '</span>' +
+        '</div>';
+    }).join('');
+  }
+
+  function renderUmaskDiagram(creation) {
+    const bitLabels = ['ur', 'uw', 'ux', 'gr', 'gw', 'gx', 'or', 'ow', 'ox'];
+
+    function bitCell(row, index, bit, x, y, bitWidth, bitHeight, centerY) {
+      if (row.interactive) {
+        return '<g class="umask-bit" data-umask-bit="' + index + '" tabindex="0" role="button" aria-pressed="' + (bit === '1' ? 'true' : 'false') + '" aria-label="Toggle umask bit ' + bitLabels[index] + '">' +
+          '<rect x="' + x + '" y="' + y + '" width="' + bitWidth + '" height="' + bitHeight + '"></rect>' +
+          '<text x="' + (x + bitWidth / 2) + '" y="' + centerY + '">' + bit + '</text>' +
+          '</g>';
+      }
+      return '<g class="umask-static' + (bit === '1' ? ' is-one' : '') + '">' +
+        '<rect x="' + x + '" y="' + y + '" width="' + bitWidth + '" height="' + bitHeight + '"></rect>' +
+        '<text x="' + (x + bitWidth / 2) + '" y="' + centerY + '">' + bit + '</text>' +
+        '</g>';
+    }
+
+    function renderWide() {
+      const width = 760;
+      const rowHeight = 48;
+      const top = 34;
+      const bitWidth = 42;
+      const bitHeight = 32;
+      const startX = 205;
+      const gap = 12;
+      const labels = [
+        { key: 'umask', label: 'umask ' + creation.umaskOctal, bits: creation.umaskBinary, interactive: true },
+        { key: 'inverse', label: '~umask', bits: creation.inverseUmaskBinary, interactive: false },
+        { key: 'fileBase', label: 'file base 0666', bits: creation.fileBaseBinary, interactive: false },
+        { key: 'fileResult', label: 'file result ' + creation.fileModeOctal, bits: creation.fileModeBinary, interactive: false },
+        { key: 'dirBase', label: 'dir base 0777', bits: creation.directoryBaseBinary, interactive: false },
+        { key: 'dirResult', label: 'dir result ' + creation.directoryModeOctal, bits: creation.directoryModeBinary, interactive: false }
+      ];
+      const height = top + labels.length * rowHeight + 28;
+      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Bitwise umask creation diagram">'];
+
+      for (let index = 0; index < 9; index += 1) {
+        const x = startX + index * (bitWidth + gap);
+        parts.push('<text class="umask-class-label" x="' + (x + bitWidth / 2) + '" y="18">' + escapeHtml(bitLabels[index]) + '</text>');
+        if (index % 3 === 0) {
+          parts.push('<path d="M ' + (x - 8) + ' 26 V ' + (height - 14) + '" stroke="var(--line)" stroke-width="1" />');
+        }
+      }
+
+      labels.forEach(function renderRow(row, rowIndex) {
+        const y = top + rowIndex * rowHeight;
+        const centerY = y + bitHeight / 2 + 5;
+        parts.push('<text class="umask-label" x="12" y="' + centerY + '">' + escapeHtml(row.label) + '</text>');
+        if (!row.interactive && (row.key === 'fileResult' || row.key === 'dirResult')) {
+          parts.push('<text class="umask-label" x="188" y="' + centerY + '" text-anchor="middle">&amp;</text>');
+        }
+        for (let index = 0; index < 9; index += 1) {
+          const x = startX + index * (bitWidth + gap);
+          parts.push(bitCell(row, index, row.bits[index], x, y, bitWidth, bitHeight, centerY));
+        }
+      });
+
+      parts.push('</svg>');
+      return parts.join('');
+    }
+
+    function renderCompact() {
+      const width = 400;
+      const top = 48;
+      const rowHeight = 40;
+      const bitWidth = 42;
+      const bitHeight = 31;
+      const gap = 8;
+      const startX = 78;
+      const series = [
+        { key: 'um', label: 'um', bits: creation.umaskBinary, interactive: true },
+        { key: 'inv', label: '~um', bits: creation.inverseUmaskBinary, interactive: false },
+        { key: 'fb', label: 'fb', bits: creation.fileBaseBinary, interactive: false },
+        { key: 'fr', label: 'fr', bits: creation.fileModeBinary, interactive: false },
+        { key: 'db', label: 'db', bits: creation.directoryBaseBinary, interactive: false },
+        { key: 'dr', label: 'dr', bits: creation.directoryModeBinary, interactive: false }
+      ];
+      const height = top + 9 * rowHeight + 42;
+      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Compact bitwise umask creation diagram">'];
+
+      series.forEach(function renderSeriesHeading(column, columnIndex) {
+        const x = startX + columnIndex * (bitWidth + gap);
+        parts.push('<text class="umask-class-label" x="' + (x + bitWidth / 2) + '" y="22">' + escapeHtml(column.label) + '</text>');
+      });
+
+      for (let bitIndex = 0; bitIndex < 9; bitIndex += 1) {
+        const y = top + bitIndex * rowHeight;
+        const centerY = y + bitHeight / 2 + 5;
+        parts.push('<text class="umask-label" x="12" y="' + centerY + '">' + escapeHtml(bitLabels[bitIndex]) + '</text>');
+        series.forEach(function renderSeriesCell(column, columnIndex) {
+          const x = startX + columnIndex * (bitWidth + gap);
+          parts.push(bitCell(column, bitIndex, column.bits[bitIndex], x, y, bitWidth, bitHeight, centerY));
+        });
+      }
+
+      parts.push('<text class="umask-legend-label" x="12" y="' + (height - 22) + '">um umask, fb file base, fr file result</text>');
+      parts.push('<text class="umask-legend-label" x="12" y="' + (height - 8) + '">db directory base, dr directory result</text>');
+      parts.push('</svg>');
+      return parts.join('');
+    }
+
+    const useCompact = window.matchMedia && window.matchMedia('(max-width: 780px)').matches;
+    elements.umaskDiagram.innerHTML = useCompact ? renderCompact() : renderWide();
+  }
+
+  function renderAccessMatrix(simulation) {
+    elements.accessMatrixBody.innerHTML = simulation.access.map(function renderActor(row) {
+      const cells = engine.ACTIONS.map(function renderAction(action) {
+        const result = row.actions[action];
+        const pillClass = result.allowed ? 'is-allowed' : 'is-denied';
+        const actionLabel = engine.ACTION_LABELS[action];
+        return '<td data-action="' + escapeHtml(actionLabel) + '"><span class="access-pill ' + pillClass + '">' + (result.allowed ? 'allowed' : 'denied') + '</span>' +
+          '<span class="access-reason">' + escapeHtml(result.reason) + '</span></td>';
+      }).join('');
+      return '<tr><th scope="row">' + escapeHtml(row.label) + '</th>' + cells + '</tr>';
+    }).join('');
+
+    const ownerRead = simulation.access[1].actions.read.allowed;
+    const groupRead = simulation.access[2].actions.read.allowed;
+    const ownerExecute = simulation.access[1].actions.execute_or_traverse.allowed;
+    const groupExecute = simulation.access[2].actions.execute_or_traverse.allowed;
+    let explanation = 'POSIX class precedence is exact. An owner never falls through to group bits, and a group member never falls through to other bits.';
+    if ((!ownerRead && groupRead) || (!ownerExecute && groupExecute)) {
+      explanation = 'This mode demonstrates the owner-precedence trap. The group class has access that the owner does not, and POSIX does not widen owner access to match it.';
+    }
+    if (simulation.objectType === 'directory' && (simulation.mode & engine.STICKY_BIT) !== 0) {
+      explanation += ' Sticky deletion is active, so child ownership decides deletion for non-owners.';
+    }
+    elements.accessExplanation.textContent = explanation;
+  }
+
+  function renderFindings(simulation) {
+    if (simulation.findings.length === 0) {
+      elements.findingsList.innerHTML = '<div class="empty-state">No findings in the built-in security ruleset.</div>';
+    } else {
+      elements.findingsList.innerHTML = simulation.findings.map(function renderFinding(finding) {
+        return '<article class="finding-card">' +
+          '<span class="severity-token severity-' + escapeHtml(finding.severity) + '">' + escapeHtml(finding.severity) + '</span>' +
+          '<div><h3>' + escapeHtml(finding.title) + '</h3>' +
+          '<p>' + escapeHtml(finding.detail) + '</p>' +
+          '<p class="finding-remediation">' + escapeHtml(finding.remediation) + '</p></div>' +
+          '</article>';
+      }).join('');
+    }
+
+    elements.hardenButton.disabled = !simulation.hardening.changed;
+    elements.hardenButton.textContent = simulation.hardening.changed ? 'Apply hardening' : 'Already hardened';
+    elements.hardenButton.title = simulation.hardening.changed
+      ? 'Set mode to ' + simulation.hardening.hardenedOctal
+      : 'No automatic hardening change is available';
+  }
+
+  function renderTheme() {
+    document.documentElement.dataset.theme = state.theme;
+    elements.themeToggle.textContent = state.theme === 'dark' ? 'Light mode' : 'Dark mode';
+    elements.themeToggle.setAttribute('aria-pressed', state.theme === 'dark' ? 'true' : 'false');
+    const themeColor = document.querySelector('meta[name="theme-color"]');
+    if (themeColor) {
+      themeColor.setAttribute('content', state.theme === 'dark' ? '#07110f' : '#eef5f1');
+    }
+  }
+
+  function renderAll(options) {
+    const settings = options || {};
+    const simulation = engine.simulate(state);
+    renderTheme();
+
+    elements.octalReadout.value = simulation.octal;
+    elements.lsPreview.value = simulation.ls;
+    elements.binaryReadout.value = simulation.binary.split('').join(' ');
+
+    syncInput(elements.targetNameInput, state.targetName);
+    syncInput(elements.octalInput, simulation.octal);
+    syncInput(elements.umaskInput, engine.formatUmask(state.umask));
+    syncInput(elements.symbolicInput, state.symbolic);
+
+    const objectTypeInput = document.querySelector('input[name="objectType"][value="' + state.objectType + '"]');
+    if (objectTypeInput) objectTypeInput.checked = true;
+    elements.childOwnedInput.checked = state.childOwnedByActor;
+
+    document.querySelectorAll('[data-bit-key]').forEach(function syncBitToggle(input) {
+      const key = input.getAttribute('data-bit-key');
+      const bit = simulation.bits.find(function findBit(candidate) { return candidate.key === key; });
+      input.checked = Boolean(bit && bit.set);
+    });
+
+    const specialActive = simulation.classes.special.suid || simulation.classes.special.sgid || simulation.classes.special.sticky;
+    elements.specialStateBadge.textContent = specialActive ? 'special bits active' : 'standard bits';
+    elements.specialStateBadge.classList.toggle('is-hot', specialActive);
+
+    elements.octalCommand.textContent = simulation.commands.octal;
+    elements.symbolicCommand.textContent = simulation.commands.symbolic;
+
+    renderPresetList();
+    renderBitStrip(simulation);
+    elements.newFileMode.value = simulation.umask.fileModeOctal;
+    elements.newDirMode.value = simulation.umask.directoryModeOctal;
+    elements.inverseUmask.value = simulation.umask.inverseUmaskOctal;
+    renderUmaskDiagram(simulation.umask);
+    renderAccessMatrix(simulation);
+    renderFindings(simulation);
+
+    if (settings.message) {
+      announce(settings.message);
+    }
+    saveState();
+  }
+
+  function updateModeFromBit(input) {
+    const key = input.getAttribute('data-bit-key');
+    const definition = engine.BIT_DEFINITIONS.find(function findDefinition(bit) { return bit.key === key; });
+    if (!definition) return;
+    state.mode = input.checked ? state.mode | definition.bit : state.mode & ~definition.bit;
+    state.presetId = null;
+    renderAll({ message: definition.label + (input.checked ? ' set.' : ' cleared.') });
+  }
+
+  function applySymbolicInput() {
+    const text = elements.symbolicInput.value.trim();
+    if (text === '') {
+      setError(elements.formError, 'Enter at least one symbolic clause before applying.');
+      return;
+    }
+    try {
+      const before = state.mode;
+      state.mode = engine.applySymbolicMode(state.mode, text, {
+        objectType: state.objectType,
+        umask: state.umask
+      });
+      state.symbolic = text;
+      state.presetId = null;
+      setError(elements.formError, '');
+      renderAll({ message: 'Symbolic mode changed ' + engine.formatOctal(before) + ' to ' + engine.formatOctal(state.mode) + '.' });
+      showToast('Symbolic clauses applied.');
+    } catch (error) {
+      setError(elements.formError, error.message);
+      announce('Symbolic input rejected.');
+    }
+  }
+
+  function restoreWorkspaceText(text) {
+    try {
+      const restored = engine.restoreWorkspace(text);
+      assignRestoredState(restored);
+      setError(elements.restoreError, '');
+      renderAll({ message: 'Workspace restored.' });
+      showToast('Workspace restored.');
+    } catch (error) {
+      setError(elements.restoreError, error.message);
+      announce('Workspace restore rejected.');
+    }
+  }
+
+  function toggleUmaskBit(index) {
+    const shift = 8 - index;
+    state.umask = state.umask ^ (1 << shift);
+    state.presetId = null;
+    renderAll({ message: 'umask changed to ' + engine.formatUmask(state.umask) + '.' });
+  }
+
+  function wireEvents() {
+    window.addEventListener('resize', function onWindowResize() {
+      clearTimeout(wireEvents.resizeTimer);
+      wireEvents.resizeTimer = setTimeout(function renderAfterResize() {
+        renderAll();
+      }, 140);
+    });
+
+    elements.themeToggle.addEventListener('click', function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      renderAll({ message: state.theme + ' theme active.' });
+    });
+
+    document.querySelectorAll('[data-bit-key]').forEach(function bindBit(input) {
+      input.addEventListener('change', function onBitChange() {
+        updateModeFromBit(input);
+      });
+    });
+
+    document.querySelectorAll('input[name="objectType"]').forEach(function bindObjectType(input) {
+      input.addEventListener('change', function onObjectTypeChange() {
+        if (!input.checked) return;
+        state.objectType = input.value;
+        renderAll({ message: 'Object type is now ' + state.objectType + '.' });
+      });
+    });
+
+    elements.targetNameInput.addEventListener('input', function onTargetInput() {
+      state.targetName = elements.targetNameInput.value.slice(0, 240) || 'path';
+      state.presetId = null;
+      renderAll();
+    });
+
+    elements.octalInput.addEventListener('input', function onOctalInput() {
+      const text = elements.octalInput.value.trim();
+      try {
+        state.mode = engine.parseOctalMode(text, 'octal mode');
+        state.presetId = null;
+        setError(elements.formError, '');
+        renderAll({ message: 'Octal mode is now ' + engine.formatOctal(state.mode) + '.' });
+      } catch (error) {
+        setError(elements.formError, error.message);
+      }
+    });
+
+    elements.umaskInput.addEventListener('input', function onUmaskInput() {
+      const text = elements.umaskInput.value.trim();
+      try {
+        state.umask = engine.parseUmask(text);
+        state.presetId = null;
+        setError(elements.formError, '');
+        renderAll({ message: 'umask is now ' + engine.formatUmask(state.umask) + '.' });
+      } catch (error) {
+        setError(elements.formError, error.message);
+      }
+    });
+
+    elements.applySymbolicButton.addEventListener('click', applySymbolicInput);
+    elements.symbolicInput.addEventListener('keydown', function onSymbolicKeydown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        applySymbolicInput();
+      }
+    });
+
+    elements.copyOctalCommand.addEventListener('click', function copyOctal() {
+      copyText(elements.octalCommand.textContent, 'Octal chmod command copied.');
+    });
+    elements.copySymbolicCommand.addEventListener('click', function copySymbolic() {
+      copyText(elements.symbolicCommand.textContent, 'Symbolic chmod command copied.');
+    });
+
+    elements.presetList.addEventListener('click', function onPresetClick(event) {
+      const button = event.target.closest('[data-preset-id]');
+      if (!button) return;
+      const preset = engine.presetById(button.getAttribute('data-preset-id'));
+      if (!preset) return;
+      state.mode = preset.mode;
+      state.objectType = preset.objectType;
+      state.umask = preset.umask;
+      state.targetName = preset.targetName;
+      state.symbolic = '';
+      state.childOwnedByActor = false;
+      state.presetId = preset.id;
+      elements.symbolicInput.value = '';
+      renderAll({ message: preset.title + ' preset loaded.' });
+      showToast(preset.title + ' loaded.');
+    });
+
+    elements.cycleUmaskButton.addEventListener('click', function cycleUmask() {
+      const currentIndex = UMASK_EXAMPLES.indexOf(state.umask);
+      const next = UMASK_EXAMPLES[(currentIndex + 1) % UMASK_EXAMPLES.length];
+      state.umask = next;
+      state.presetId = null;
+      elements.cycleUmaskButton.textContent = 'Try ' + engine.formatUmask(UMASK_EXAMPLES[(UMASK_EXAMPLES.indexOf(next) + 1) % UMASK_EXAMPLES.length]);
+      renderAll({ message: 'umask example ' + engine.formatUmask(next) + ' loaded.' });
+    });
+
+    elements.umaskDiagram.addEventListener('click', function onUmaskClick(event) {
+      const bitElement = event.target.closest('[data-umask-bit]');
+      if (!bitElement) return;
+      toggleUmaskBit(Number(bitElement.getAttribute('data-umask-bit')));
+    });
+
+    elements.umaskDiagram.addEventListener('keydown', function onUmaskKeydown(event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const bitElement = event.target.closest('[data-umask-bit]');
+      if (!bitElement) return;
+      event.preventDefault();
+      toggleUmaskBit(Number(bitElement.getAttribute('data-umask-bit')));
+    });
+
+    elements.childOwnedInput.addEventListener('change', function onChildOwnedChange() {
+      state.childOwnedByActor = elements.childOwnedInput.checked;
+      renderAll({ message: 'Child ownership simulation updated.' });
+    });
+
+    elements.hardenButton.addEventListener('click', function applyHardening() {
+      const plan = engine.hardeningPlan(state.mode, state);
+      if (!plan.changed) return;
+      state.mode = plan.hardenedMode;
+      state.presetId = null;
+      renderAll({ message: 'Hardened mode is now ' + plan.hardenedOctal + '.' });
+      showToast('Hardening applied as ' + plan.hardenedOctal + '.');
+    });
+
+    elements.downloadCsvButton.addEventListener('click', function downloadCsv() {
+      downloadText('chmodmap-' + engine.formatOctal(state.mode) + '.csv', engine.generateCsvReport(state), 'text/csv;charset=utf-8');
+      showToast('CSV report downloaded.');
+    });
+
+    elements.downloadMarkdownButton.addEventListener('click', function downloadMarkdown() {
+      downloadText('chmodmap-' + engine.formatOctal(state.mode) + '.md', engine.generateMarkdownBrief(state), 'text/markdown;charset=utf-8');
+      showToast('Markdown brief downloaded.');
+    });
+
+    elements.downloadJsonButton.addEventListener('click', function downloadJson() {
+      downloadText('chmodmap-workspace.json', engine.serializeWorkspace(state), 'application/json;charset=utf-8');
+      showToast('Workspace JSON downloaded.');
+    });
+
+    elements.copyJsonButton.addEventListener('click', function copyJson() {
+      copyText(engine.serializeWorkspace(state), 'Workspace JSON copied.');
+    });
+
+    elements.restoreTextButton.addEventListener('click', function restorePasted() {
+      restoreWorkspaceText(elements.restoreText.value);
+    });
+
+    elements.restoreFileButton.addEventListener('click', function chooseRestoreFile() {
+      elements.restoreFileInput.click();
+    });
+
+    elements.restoreFileInput.addEventListener('change', function restoreFile() {
+      const file = elements.restoreFileInput.files && elements.restoreFileInput.files[0];
+      if (!file) return;
+      file.text().then(function onText(text) {
+        elements.restoreText.value = text;
+        restoreWorkspaceText(text);
+      }).catch(function onReadError() {
+        setError(elements.restoreError, 'Could not read the selected JSON file.');
+      }).finally(function resetInput() {
+        elements.restoreFileInput.value = '';
+      });
+    });
+  }
+
+  function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (!/^https?:$/.test(window.location.protocol)) return;
+    window.addEventListener('load', function onLoad() {
+      navigator.serviceWorker.register('sw.js').catch(function swallowRegistrationError() {
+        return undefined;
+      });
+    });
+  }
+
+  loadState();
+  wireEvents();
+  renderAll({ message: 'ChmodMap ready.' });
+  registerServiceWorker();
+})();

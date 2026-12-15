@@ -1,0 +1,751 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import vm from 'node:vm';
+
+const require = createRequire(import.meta.url);
+const engine = require('../src/chmod_engine.js');
+const projectRoot = fileURLToPath(new URL('..', import.meta.url));
+
+let assertionCount = 0;
+function counted(method) {
+  return function countAssertion(...args) {
+    assertionCount += 1;
+    return assert[method](...args);
+  };
+}
+
+const ok = counted('ok');
+const equal = counted('equal');
+const deepEqual = counted('deepEqual');
+const throws = counted('throws');
+const match = counted('match');
+const notEqual = counted('notEqual');
+
+function projectFile(relativePath) {
+  return join(projectRoot, relativePath);
+}
+
+function readProjectFile(relativePath) {
+  return readFileSync(projectFile(relativePath), 'utf8');
+}
+
+function symbolicApply(start, clause, objectType = 'file', umask = 0) {
+  return engine.applySymbolicMode(start, clause, { objectType, umask });
+}
+
+function findingIds(mode, options = {}) {
+  return engine.analyzeSecurity(mode, options).map((finding) => finding.id);
+}
+
+test('octal parser accepts canonical and compact forms and rejects invalid input', () => {
+  const cases = [
+    ['0', 0],
+    ['7', 7],
+    ['0000', 0],
+    ['755', 0o755],
+    ['0755', 0o755],
+    ['0600', 0o600],
+    ['4755', 0o4755],
+    ['1777', 0o1777],
+    ['7777', 0o7777]
+  ];
+  for (const [text, expected] of cases) {
+    equal(engine.parseOctalMode(text), expected, text);
+    equal(engine.formatOctal(expected), expected.toString(8).padStart(4, '0'));
+  }
+  equal(engine.parseOctalMode(0o4755), 0o4755);
+  equal(engine.formatOctal(0), '0000');
+  equal(engine.formatOctal(0o7777), '7777');
+
+  const invalid = ['', ' ', '8888', '0o755', '07777', '-1', 'abc', '12.3'];
+  for (const value of invalid) {
+    throws(() => engine.parseOctalMode(value), undefined, value);
+  }
+  throws(() => engine.parseOctalMode(4096));
+  throws(() => engine.parseOctalMode(-1));
+  throws(() => engine.parseOctalMode(1.5));
+  throws(() => engine.parseOctalMode(null));
+});
+
+test('binary conversion validates exact 12-bit strings', () => {
+  equal(engine.modeToBinary(0), '000000000000');
+  equal(engine.modeToBinary(0o7777), '111111111111');
+  equal(engine.modeToBinary(0o755), '000111101101');
+  equal(engine.binaryToMode('000111101101'), 0o755);
+  equal(engine.binaryToMode('100000000000'), 0o4000);
+  equal(engine.binaryToMode('010000000000'), 0o2000);
+  equal(engine.binaryToMode('001000000000'), 0o1000);
+  equal(engine.binaryToMode('000000000001'), 1);
+  throws(() => engine.binaryToMode('101'));
+  throws(() => engine.binaryToMode('1111111111111'));
+  throws(() => engine.binaryToMode('00000000000x'));
+  throws(() => engine.binaryToMode(null));
+});
+
+test('exhaustive octal, binary, and ls round-trips cover every 12-bit mode', () => {
+  for (let mode = 0; mode <= 0o7777; mode += 1) {
+    const octal = engine.formatOctal(mode);
+    const binary = engine.modeToBinary(mode);
+    const ls = engine.modeToLsString(mode, 'file');
+    equal(engine.parseOctalMode(octal), mode, `octal round-trip failed for ${octal}`);
+    equal(engine.binaryToMode(binary), mode, `binary round-trip failed for ${binary}`);
+    equal(engine.parseLsString(ls).mode, mode, `ls round-trip failed for ${ls}`);
+  }
+});
+
+test('ls strings encode lowercase and uppercase special-bit execute interactions', () => {
+  const cases = [
+    [0, 'file', '----------'],
+    [0o755, 'file', '-rwxr-xr-x'],
+    [0o644, 'file', '-rw-r--r--'],
+    [0o600, 'file', '-rw-------'],
+    [0o4755, 'file', '-rwsr-xr-x'],
+    [0o4655, 'file', '-rwSr-xr-x'],
+    [0o2755, 'file', '-rwxr-sr-x'],
+    [0o2744, 'file', '-rwxr-Sr--'],
+    [0o1777, 'directory', 'drwxrwxrwt'],
+    [0o1000, 'directory', 'd--------T'],
+    [0o777, 'directory', 'drwxrwxrwx'],
+    [0o070, 'file', '----rwx---']
+  ];
+  for (const [mode, objectType, expected] of cases) {
+    equal(engine.modeToLsString(mode, objectType), expected, `${mode.toString(8)} ${objectType}`);
+    const parsed = engine.parseLsString(expected);
+    equal(parsed.mode, mode, expected);
+    equal(parsed.objectType, objectType, expected);
+  }
+  equal(engine.parseLsString('drwxrwxrwt').typeChar, 'd');
+  equal(engine.parseLsString('-rwsr-xr-x').typeChar, '-');
+});
+
+test('ls parser rejects malformed strings', () => {
+  const invalid = [
+    '',
+    'rwxr-xr-x',
+    '-rwxr-xr-x ',
+    '-rwxr-xr-q',
+    '-rwxr-xr-s',
+    '-rwxr-xs-x',
+    '-rwxr-xT-x',
+    'erwxr-xr-x'
+  ];
+  for (const value of invalid) {
+    throws(() => engine.parseLsString(value), undefined, value);
+  }
+});
+
+test('symbolic parser preserves clauses, operators, and empty-who metadata', () => {
+  const parsed = engine.parseSymbolicMode('u=rwX,g+r,o-rwx');
+  equal(parsed.length, 3);
+  equal(parsed[0].who, 'u');
+  equal(parsed[0].operations.length, 1);
+  equal(parsed[0].operations[0].operator, '=');
+  equal(parsed[0].operations[0].permissions, 'rwX');
+  equal(parsed[1].who, 'g');
+  equal(parsed[1].operations[0].operator, '+');
+  equal(parsed[2].who, 'o');
+  equal(parsed[2].operations[0].operator, '-');
+  deepEqual(Array.from(parsed[0].classes), ['user']);
+  deepEqual(Array.from(parsed[1].classes), ['group']);
+  deepEqual(Array.from(parsed[2].classes), ['other']);
+
+  const implied = engine.parseSymbolicMode('+x')[0];
+  equal(implied.who, '');
+  equal(implied.impliedWho, true);
+  deepEqual(Array.from(implied.classes), ['user', 'group', 'other']);
+
+  const multi = engine.parseSymbolicMode('u+r-wx,go=rw');
+  equal(multi[0].operations.length, 2);
+  equal(multi[0].operations[0].permissions, 'r');
+  equal(multi[0].operations[1].permissions, 'wx');
+  equal(multi[1].operations[0].operator, '=');
+});
+
+test('symbolic parser rejects malformed clauses and permission-copy letters', () => {
+  const invalid = [
+    '',
+    ' ',
+    ',',
+    'u+r,',
+    ',u+r',
+    'u+r,,g+r',
+    'q+r',
+    'u+q',
+    'u =r',
+    'u=r*',
+    'u=g',
+    'a=uo',
+    'u+rw,'
+  ];
+  for (const value of invalid) {
+    throws(() => engine.parseSymbolicMode(value), undefined, value);
+  }
+});
+
+test('symbolic application covers plus, minus, assignment, and comma chains', () => {
+  const cases = [
+    [0, 'u+r', 'file', 0, 0o400],
+    [0, 'u+rw', 'file', 0, 0o600],
+    [0, 'u+r,u+w,u+x', 'file', 0, 0o700],
+    [0o777, 'go-w', 'file', 0, 0o755],
+    [0o777, 'u=rw,g+r,o-rwx', 'file', 0, 0o670],
+    [0, 'u=rwX,g+r,o-rwx', 'file', 0, 0o640],
+    [0, 'u=rwX,g+r,o-rwx', 'directory', 0, 0o740],
+    [0o700, 'u+r-wx', 'file', 0, 0o400],
+    [0o777, 'u+', 'file', 0, 0o777],
+    [0o777, 'a=', 'directory', 0, 0],
+    [0o4755, 'u=rw', 'file', 0, 0o655],
+    [0o1777, 'o=', 'directory', 0, 0o770]
+  ];
+  for (const [start, clause, objectType, umask, expected] of cases) {
+    equal(symbolicApply(start, clause, objectType, umask), expected, `${clause} on ${start.toString(8)}`);
+  }
+});
+
+test('conditional uppercase X uses the original unmodified mode and directory state', () => {
+  const cases = [
+    [0o644, 'a+X', 'file', 0o644],
+    [0o600, 'u+X', 'file', 0o600],
+    [0o100, 'g+X', 'file', 0o110],
+    [0o001, 'u+X', 'file', 0o101],
+    [0o600, 'a+X', 'directory', 0o711],
+    [0o777, 'a+X', 'file', 0o777],
+    [0, 'u+x,g+X', 'file', 0o100],
+    [0o711, 'a=X', 'file', 0o111],
+    [0o644, 'a=X', 'file', 0],
+    [0o777, 'a-X', 'directory', 0o666],
+    [0o644, 'a-X', 'file', 0o644]
+  ];
+  for (const [start, clause, objectType, expected] of cases) {
+    equal(symbolicApply(start, clause, objectType), expected, `${clause} on ${start.toString(8)} ${objectType}`);
+  }
+});
+
+test('symbolic special-bit rules cover SUID, SGID, and sticky behavior', () => {
+  const cases = [
+    [0, 'u+s', 0o4000],
+    [0o644, 'u+s', 0o4644],
+    [0o644, 'g+s', 0o2644],
+    [0o644, 'a+s', 0o6644],
+    [0o644, '+s', 0o6644],
+    [0o644, 'o+s', 0o644],
+    [0o6644, 'a-s', 0o644],
+    [0o4644, 'u-s', 0o644],
+    [0o2644, 'g-s', 0o644],
+    [0o644, '+t', 0o1644],
+    [0o644, 'o+t', 0o1644],
+    [0o644, 'a+t', 0o1644],
+    [0o644, 'u+t', 0o644],
+    [0o644, 'g+t', 0o644],
+    [0o1644, '-t', 0o644],
+    [0o1644, 'a-t', 0o644]
+  ];
+  for (const [start, clause, expected] of cases) {
+    equal(symbolicApply(start, clause, 'file'), expected, `${clause} on ${start.toString(8)}`);
+  }
+});
+
+test('empty-who symbolic operations respect the umask filter', () => {
+  equal(symbolicApply(0, '+w', 'file', 0o022), 0o200);
+  equal(symbolicApply(0o777, '=rw', 'file', 0o022), 0o644);
+  equal(symbolicApply(0o222, '-w', 'file', 0o022), 0o022);
+  equal(symbolicApply(0, '+x', 'file', 0o111), 0);
+  equal(symbolicApply(0, '+x', 'file', 0), 0o111);
+  equal(symbolicApply(0, 'u+w', 'file', 0o222), 0o200);
+});
+
+test('absolute symbolic reconstruction is copy-ready and round-trips special bits', () => {
+  const modes = [0, 0o644, 0o755, 0o1777, 0o4755, 0o2750, 0o7777, 0o0070];
+  for (const mode of modes) {
+    const symbolic = engine.symbolicAbsoluteMode(mode);
+    match(symbolic, /^a=/);
+    equal(symbolicApply(0, symbolic, 'directory'), mode, symbolic);
+    equal(symbolicApply(0o7777, symbolic, 'directory'), mode, symbolic);
+  }
+  const commands = engine.chmodCommands(0o4755, 'helper binary');
+  match(commands.octal, /^chmod 4755 /);
+  ok(commands.octal.includes("'helper binary'"));
+  match(commands.symbolic, /u\+s/);
+});
+
+test('umask creation math is exact bitwise AND-NOT rather than subtraction', () => {
+  const umask011 = engine.umaskCreation(0o011);
+  equal(umask011.fileMode, 0o666);
+  equal(umask011.fileModeOctal, '666');
+  equal(umask011.directoryMode, 0o766);
+  equal(umask011.directoryModeOctal, '766');
+  notEqual(umask011.fileModeOctal, '655');
+  match(umask011.subtractionWarning, /bitwise gate/);
+
+  const cases = [
+    [0, '666', '777'],
+    [0o022, '644', '755'],
+    [0o027, '640', '750'],
+    [0o077, '600', '700'],
+    [0o002, '664', '775'],
+    [0o777, '000', '000']
+  ];
+  for (const [umask, fileExpected, dirExpected] of cases) {
+    const result = engine.umaskCreation(umask);
+    equal(result.fileModeOctal, fileExpected, `file umask ${umask.toString(8)}`);
+    equal(result.directoryModeOctal, dirExpected, `dir umask ${umask.toString(8)}`);
+    equal(result.fileMode, 0o666 & ~umask);
+    equal(result.directoryMode, 0o777 & ~umask);
+    equal(result.inverseUmask, (~umask) & 0o777);
+  }
+
+  equal(engine.parseUmask('0027'), 0o027);
+  equal(engine.parseUmask('027'), 0o027);
+  equal(engine.formatUmask(0o027), '0027');
+  throws(() => engine.parseUmask('1777'));
+  throws(() => engine.parseUmask('888'));
+});
+
+test('POSIX owner precedence denies owner even when group bits allow access', () => {
+  const mode = 0o070;
+  for (const action of ['read', 'write', 'execute_or_traverse']) {
+    equal(engine.evaluateAccess(mode, 'owner', action, { objectType: 'file' }).allowed, false, `owner ${action}`);
+    equal(engine.evaluateAccess(mode, 'group_member', action, { objectType: 'file' }).allowed, true, `group ${action}`);
+    equal(engine.evaluateAccess(mode, 'other', action, { objectType: 'file' }).allowed, false, `other ${action}`);
+  }
+  match(engine.evaluateAccess(mode, 'owner', 'read', { objectType: 'file' }).reason, /only the user class/);
+  equal(engine.evaluateAccess(mode, 'root', 'read', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(mode, 'root', 'write', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(mode, 'root', 'execute_or_traverse', { objectType: 'file' }).allowed, true);
+});
+
+test('file and directory access bits distinguish reading, writing, executing, and traversal', () => {
+  equal(engine.evaluateAccess(0o400, 'owner', 'read', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(0o400, 'owner', 'write', { objectType: 'file' }).allowed, false);
+  equal(engine.evaluateAccess(0o400, 'owner', 'execute_or_traverse', { objectType: 'file' }).allowed, false);
+  equal(engine.evaluateAccess(0o100, 'owner', 'execute_or_traverse', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(0o040, 'group_member', 'read', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(0o040, 'owner', 'read', { objectType: 'file' }).allowed, false);
+  equal(engine.evaluateAccess(0o004, 'other', 'read', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(0o004, 'group_member', 'read', { objectType: 'file' }).allowed, false);
+
+  equal(engine.evaluateAccess(0o400, 'owner', 'read', { objectType: 'directory' }).allowed, true);
+  equal(engine.evaluateAccess(0o400, 'owner', 'execute_or_traverse', { objectType: 'directory' }).allowed, false);
+  equal(engine.evaluateAccess(0o100, 'owner', 'read', { objectType: 'directory' }).allowed, false);
+  equal(engine.evaluateAccess(0o100, 'owner', 'execute_or_traverse', { objectType: 'directory' }).allowed, true);
+});
+
+test('root access has the regular-file execute exception', () => {
+  for (const action of ['read', 'write']) {
+    equal(engine.evaluateAccess(0, 'root', action, { objectType: 'file' }).allowed, true);
+  }
+  equal(engine.evaluateAccess(0, 'root', 'execute_or_traverse', { objectType: 'file' }).allowed, false);
+  equal(engine.evaluateAccess(0o001, 'root', 'execute_or_traverse', { objectType: 'file' }).allowed, true);
+  equal(engine.evaluateAccess(0, 'root', 'execute_or_traverse', { objectType: 'directory' }).allowed, true);
+});
+
+test('sticky directory deletion rules distinguish parent owner, child owner, root, and strangers', () => {
+  const type = { objectType: 'directory' };
+  for (const actor of engine.ACTORS) {
+    equal(engine.evaluateAccess(0o777, actor, 'delete_child_entry', type).allowed, true, `open 0777 ${actor}`);
+  }
+
+  equal(engine.evaluateAccess(0o1777, 'root', 'delete_child_entry', type).allowed, true);
+  equal(engine.evaluateAccess(0o1777, 'owner', 'delete_child_entry', type).allowed, true);
+  equal(engine.evaluateAccess(0o1777, 'group_member', 'delete_child_entry', type).allowed, false);
+  equal(engine.evaluateAccess(0o1777, 'other', 'delete_child_entry', type).allowed, false);
+  equal(engine.evaluateAccess(0o1777, 'group_member', 'delete_child_entry', { ...type, childOwnedByActor: true }).allowed, true);
+  equal(engine.evaluateAccess(0o1777, 'other', 'delete_child_entry', { ...type, childOwnedByActor: true }).allowed, true);
+  match(engine.evaluateAccess(0o1777, 'other', 'delete_child_entry', type).reason, /sticky directory/);
+
+  equal(engine.evaluateAccess(0o1750, 'group_member', 'delete_child_entry', type).allowed, false);
+  equal(engine.evaluateAccess(0o1770, 'group_member', 'delete_child_entry', { ...type, childOwnedByActor: true }).allowed, true);
+  equal(engine.evaluateAccess(0o070, 'owner', 'delete_child_entry', type).allowed, false);
+  equal(engine.evaluateAccess(0o1070, 'group_member', 'delete_child_entry', { ...type, childOwnedByActor: false }).allowed, false);
+  equal(engine.evaluateAccess(0o777, 'owner', 'delete_child_entry', { objectType: 'file' }).allowed, false);
+});
+
+test('access matrix returns four actors by four actions with reasons', () => {
+  const matrix = engine.accessMatrix(0o1777, { objectType: 'directory' });
+  equal(matrix.length, 4);
+  deepEqual(matrix.map((row) => row.actor), ['root', 'owner', 'group_member', 'other']);
+  for (const row of matrix) {
+    for (const action of engine.ACTIONS) {
+      ok(row.actions[action]);
+      equal(typeof row.actions[action].allowed, 'boolean');
+      ok(row.actions[action].reason.length > 0);
+    }
+  }
+});
+
+test('security auditor flags world-writable and 0777 danger but accepts protected sticky 1777', () => {
+  const ids0777 = findingIds(0o777, { objectType: 'file', targetName: 'deploy.sh' });
+  ok(ids0777.includes('world-writable'));
+  ok(ids0777.includes('mode-0777'));
+
+  const ids1777 = findingIds(0o1777, { objectType: 'directory', targetName: '/tmp' });
+  equal(ids1777.includes('world-writable'), false);
+  equal(ids1777.includes('mode-0777'), false);
+
+  const plainStickyFile = findingIds(0o1777, { objectType: 'file', targetName: 'odd-file' });
+  ok(plainStickyFile.includes('world-writable'));
+});
+
+test('security auditor flags writable SUID and SGID privilege escalation traps', () => {
+  const suid = engine.analyzeSecurity(0o4777, { objectType: 'file', targetName: 'helper-binary' });
+  const suidFinding = suid.find((finding) => finding.id === 'special-bit-writable');
+  ok(suidFinding);
+  equal(suidFinding.severity, 'critical');
+  match(suidFinding.detail, /privilege-escalation/);
+
+  const sgid = findingIds(0o2770, { objectType: 'file', targetName: 'group-helper' });
+  ok(sgid.includes('special-bit-writable'));
+  const hardenedSafe = findingIds(0o4755, { objectType: 'file', targetName: 'helper-binary' });
+  equal(hardenedSafe.includes('special-bit-writable'), false);
+});
+
+test('security auditor enforces SSH private key and .ssh directory modes', () => {
+  const openKey = findingIds(0o644, { objectType: 'file', targetName: 'id_ed25519' });
+  ok(openKey.includes('ssh-private-key-mode'));
+  const secureKey = findingIds(0o600, { objectType: 'file', targetName: 'id_ed25519' });
+  equal(secureKey.includes('ssh-private-key-mode'), false);
+
+  const openDir = findingIds(0o755, { objectType: 'directory', targetName: '.ssh' });
+  ok(openDir.includes('ssh-directory-mode'));
+  const secureDir = findingIds(0o700, { objectType: 'directory', targetName: '.ssh' });
+  equal(secureDir.includes('ssh-directory-mode'), false);
+
+  const publicKey = findingIds(0o644, { objectType: 'file', targetName: 'id_ed25519.pub' });
+  equal(publicKey.includes('ssh-private-key-mode'), false);
+});
+
+test('security auditor finds directory read and execute traps per class', () => {
+  const readTrap = findingIds(0o400, { objectType: 'directory', targetName: 'names-only' });
+  ok(readTrap.includes('directory-r-without-x-user'));
+  const traverseOnly = findingIds(0o100, { objectType: 'directory', targetName: 'blind-traverse' });
+  ok(traverseOnly.includes('directory-x-without-r-user'));
+  const groupTrap = findingIds(0o040, { objectType: 'directory', targetName: 'group-trap' });
+  ok(groupTrap.includes('directory-r-without-x-group'));
+  const healthy = findingIds(0o700, { objectType: 'directory', targetName: 'private-dir' });
+  equal(healthy.includes('directory-r-without-x-user'), false);
+  equal(healthy.includes('directory-x-without-r-user'), false);
+});
+
+test('one-click hardening produces exact minimal target modes', () => {
+  const ssh = engine.hardeningPlan(0o644, { objectType: 'file', targetName: 'id_ed25519' });
+  equal(ssh.changed, true);
+  equal(ssh.hardenedMode, 0o600);
+  match(ssh.commands.octal, /chmod 0600/);
+
+  const tmp = engine.hardeningPlan(0o1777, { objectType: 'directory', targetName: '/tmp' });
+  equal(tmp.changed, false);
+  equal(tmp.hardenedMode, 0o1777);
+
+  const deploy = engine.hardeningPlan(0o777, { objectType: 'file', targetName: 'deploy.sh' });
+  equal(deploy.hardenedMode, 0o755);
+  ok(deploy.actions.some((action) => action.id === 'remove-other-write'));
+
+  const suid = engine.hardeningPlan(0o4777, { objectType: 'file', targetName: 'helper-binary' });
+  equal(suid.hardenedMode, 0o4755);
+  ok(suid.actions.some((action) => action.id === 'remove-special-writes'));
+
+  const sshDir = engine.hardeningPlan(0o755, { objectType: 'directory', targetName: '.ssh' });
+  equal(sshDir.hardenedMode, 0o700);
+
+  const trappedDir = engine.hardeningPlan(0o644, { objectType: 'directory', targetName: 'trapped' });
+  equal(trappedDir.hardenedMode, 0o755);
+});
+
+test('all six starter presets match the specified security scenarios', () => {
+  equal(engine.STARTER_PRESETS.length, 6);
+  const expected = [
+    ['ssh-private-key', 0o644, 'file', 'id_ed25519', 0o600],
+    ['shared-tmp-sticky', 0o1777, 'directory', '/tmp', 0o777],
+    ['world-writable-deploy', 0o777, 'file', 'deploy.sh', 0o755],
+    ['suid-writable-trap', 0o4777, 'file', 'helper-binary', 0o4755],
+    ['owner-precedence-gotcha', 0o070, 'file', 'team-data.txt', 0o770],
+    ['team-umask-0027', 0o640, 'file', 'team-notes.txt', 0o750]
+  ];
+  for (const [id, mode, objectType, targetName, compareMode] of expected) {
+    const preset = engine.presetById(id);
+    ok(preset, id);
+    equal(preset.mode, mode, id);
+    equal(preset.objectType, objectType, id);
+    equal(preset.targetName, targetName, id);
+    equal(preset.compareMode, compareMode, id);
+    equal(typeof preset.summary, 'string');
+    ok(preset.summary.length > 20);
+  }
+  equal(engine.presetById('missing'), null);
+});
+
+test('team umask preset demonstrates the documented creation result', () => {
+  const preset = engine.presetById('team-umask-0027');
+  const creation = engine.umaskCreation(preset.umask);
+  equal(creation.fileMode, preset.mode);
+  equal(creation.fileModeOctal, '640');
+  equal(creation.directoryModeOctal, '750');
+});
+
+test('CSV export includes bit breakdown, actor matrix, findings, and formula-injection neutralization', () => {
+  equal(engine.csvEscape('=1+1'), "'=1+1");
+  equal(engine.csvEscape('+cmd'), "'+cmd");
+  equal(engine.csvEscape('-rw-r--r--'), "'-rw-r--r--");
+  equal(engine.csvEscape('@mention'), "'@mention");
+  equal(engine.csvEscape('  =sum(1)'), "'  =sum(1)");
+  equal(engine.csvEscape('plain'), 'plain');
+  equal(engine.csvEscape('a,b'), '"a,b"');
+  equal(engine.csvEscape('say "hi"'), '"say ""hi"""');
+
+  const csv = engine.generateCsvReport({
+    mode: 0o4777,
+    objectType: 'file',
+    targetName: '=HYPERLINK evil',
+    umask: 0o027
+  });
+  const lines = csv.trim().split('\n');
+  equal(lines.filter((line) => line.startsWith('bit,')).length, 12);
+  equal(lines.filter((line) => line.startsWith('access,')).length - 1, 16);
+  ok(lines.some((line) => line.startsWith('finding,critical,special-bit-writable')));
+  ok(csv.includes("'=HYPERLINK evil"));
+  ok(csv.includes('mode_octal,4777'));
+  ok(csv.includes('file_create,640'));
+  ok(csv.includes('directory_create,750'));
+  match(csv, /umask uses bitwise|bitwise-AND/);
+});
+
+test('Markdown brief contains exact mode, umask, access, command, and finding sections', () => {
+  const markdown = engine.generateMarkdownBrief({
+    mode: 0o070,
+    objectType: 'file',
+    targetName: 'team-data.txt',
+    umask: 0o027
+  });
+  match(markdown, /# ChmodMap permissions brief/);
+  match(markdown, /Octal: `0070`/);
+  match(markdown, /ls field: `----rwx---`/);
+  match(markdown, /0o666 & ~0027 = 640/);
+  match(markdown, /0o777 & ~0027 = 750/);
+  match(markdown, /chmod 0070 team-data\.txt/);
+  match(markdown, /\| owner \| denied \| denied \| denied \| denied \|/);
+  match(markdown, /\| group member \| allowed \| allowed \| allowed \| denied \|/);
+  match(markdown, /bitwise AND-NOT, never arithmetic subtraction/);
+});
+
+test('workspace export and restore round-trip canonical validated JSON', () => {
+  const input = {
+    mode: 0o4755,
+    objectType: 'directory',
+    umask: 0o027,
+    symbolic: 'u+rwx',
+    targetName: 'team space',
+    childOwnedByActor: true,
+    theme: 'dark',
+    presetId: 'shared-tmp-sticky'
+  };
+  const exported = engine.exportWorkspace(input);
+  deepEqual(exported, {
+    version: 1,
+    mode: '4755',
+    objectType: 'directory',
+    umask: '0027',
+    symbolic: 'u+rwx',
+    targetName: 'team space',
+    childOwnedByActor: true,
+    theme: 'dark',
+    presetId: 'shared-tmp-sticky'
+  });
+  const serialized = engine.serializeWorkspace(input);
+  const restored = engine.restoreWorkspace(serialized);
+  deepEqual(restored, exported);
+  deepEqual(engine.restoreWorkspace(JSON.parse(serialized)), exported);
+});
+
+test('workspace restore strictly rejects malformed schema, values, and JSON', () => {
+  const base = engine.exportWorkspace({
+    mode: 0o644,
+    objectType: 'file',
+    umask: 0o022,
+    symbolic: '',
+    targetName: 'demo',
+    childOwnedByActor: false,
+    theme: 'light',
+    presetId: null
+  });
+
+  const mutants = [
+    { ...base, extra: true },
+    { ...base, version: 2 },
+    { ...base, version: '1' },
+    { ...base, mode: '8888' },
+    { ...base, mode: 755.5 },
+    { ...base, objectType: 'socket' },
+    { ...base, umask: '1777' },
+    { ...base, symbolic: 'u=g' },
+    { ...base, targetName: 42 },
+    { ...base, childOwnedByActor: 'yes' },
+    { ...base, theme: 'system' },
+    { ...base, presetId: 'not-a-preset' }
+  ];
+  for (const mutant of mutants) {
+    throws(() => engine.restoreWorkspace(mutant), undefined, JSON.stringify(mutant));
+  }
+
+  const missingKey = { ...base };
+  delete missingKey.theme;
+  throws(() => engine.restoreWorkspace(missingKey));
+  throws(() => engine.restoreWorkspace('{not json'));
+  throws(() => engine.restoreWorkspace(null));
+  throws(() => engine.restoreWorkspace([]));
+  throws(() => engine.restoreWorkspace('null'));
+});
+
+test('engine also attaches as a browser global without requiring a DOM', () => {
+  const source = readProjectFile('src/chmod_engine.js');
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox, { filename: 'chmod_engine.js' });
+  ok(sandbox.ChmodMapEngine);
+  equal(sandbox.ChmodMapEngine.formatOctal(0o755), '0755');
+  equal(sandbox.ChmodMapEngine.modeToLsString(0o1777, 'directory'), 'drwxrwxrwt');
+});
+
+test('project is zero dependency and contains required offline files', () => {
+  const requiredFiles = [
+    'index.html',
+    'styles.css',
+    'src/chmod_engine.js',
+    'src/app.js',
+    'sw.js',
+    'manifest.webmanifest',
+    'icon.svg',
+    'README.md',
+    'package.json',
+    'tests/chmodmap.test.mjs'
+  ];
+  for (const file of requiredFiles) {
+    ok(existsSync(projectFile(file)), `${file} missing`);
+  }
+
+  const packageJson = JSON.parse(readProjectFile('package.json'));
+  deepEqual(packageJson.dependencies, {});
+  deepEqual(packageJson.devDependencies, {});
+  equal(packageJson.scripts.test, 'node --test tests/chmodmap.test.mjs');
+  match(packageJson.scripts.check, /node --check src\/chmod_engine\.js/);
+  match(packageJson.scripts.check, /node --check src\/app\.js/);
+  match(packageJson.scripts.check, /node --check sw\.js/);
+  match(packageJson.scripts.check, /node --check tests\/chmodmap\.test\.mjs/);
+  equal(existsSync(projectFile('node_modules')), false);
+  equal(existsSync(projectFile('package-lock.json')), false);
+});
+
+test('runtime files contain no external runtime URLs or machine-specific hardcoded paths', () => {
+  const runtimeFiles = [
+    'index.html',
+    'styles.css',
+    'src/chmod_engine.js',
+    'src/app.js',
+    'sw.js',
+    'manifest.webmanifest'
+  ];
+  for (const file of runtimeFiles) {
+    const content = readProjectFile(file);
+    equal(/https?:\/\//.test(content), false, `${file} contains an external URL`);
+    const homePrefix = ['', 'Users', ''].join('/');
+    equal(content.includes(homePrefix), false, `${file} contains a machine-specific path`);
+  }
+
+  const icon = readProjectFile('icon.svg');
+  const iconUrls = icon.match(/https?:\/\//g) || [];
+  equal(iconUrls.length, 1);
+  ok(icon.includes('xmlns="http://www.w3.org/2000/svg"'));
+  const iconHomePrefix = ['', 'Users', ''].join('/');
+  equal(icon.includes(iconHomePrefix), false);
+});
+
+test('HTML, CSS, app, manifest, and service worker expose required offline UI behavior', () => {
+  const html = readProjectFile('index.html');
+  const css = readProjectFile('styles.css');
+  const app = readProjectFile('src/app.js');
+  const sw = readProjectFile('sw.js');
+  const manifest = JSON.parse(readProjectFile('manifest.webmanifest'));
+
+  ok(html.includes('aria-live="polite"'));
+  ok(html.includes('id="umaskDiagram"'));
+  ok(html.includes('data-bit-key="suid"'));
+  ok(html.includes('data-bit-key="sgid"'));
+  ok(html.includes('data-bit-key="sticky"'));
+  ok(html.includes('id="accessMatrixBody"'));
+  ok(html.includes('id="restoreText"'));
+  ok(html.includes('src/chmod_engine.js'));
+  ok(html.includes('src/app.js'));
+  ok(!html.includes('http://'));
+  ok(!html.includes('https://'));
+
+  ok(css.includes('@media print'));
+  ok(css.includes('@media (max-width: 430px)'));
+  ok(css.includes('font-variant-numeric: tabular-nums'));
+  ok(css.includes('overflow-x: hidden'));
+  ok(css.includes('[data-theme="light"]'));
+  ok(css.includes('color-scheme: dark'));
+
+  ok(app.startsWith('(function runChmodMapApp()'));
+  ok(app.includes('localStorage'));
+  ok(app.includes('serviceWorker'));
+  ok(app.includes('generateCsvReport'));
+  ok(app.includes('generateMarkdownBrief'));
+  ok(app.includes('serializeWorkspace'));
+  ok(app.includes('restoreWorkspace'));
+  ok(app.includes('STARTER_PRESETS'));
+  ok(app.includes('hardeningPlan'));
+
+  ok(sw.startsWith('(function runChmodMapServiceWorker()'));
+  ok(sw.includes('./src/chmod_engine.js'));
+  ok(sw.includes('./src/app.js'));
+  ok(sw.includes('caches.open'));
+  equal(manifest.display, 'standalone');
+  equal(manifest.icons[0].src, 'icon.svg');
+  ok(!JSON.stringify(manifest).includes('http://'));
+  ok(!JSON.stringify(manifest).includes('https://'));
+});
+
+test('README carries exactly one concise AI-assistance disclosure without model names', () => {
+  const readme = readProjectFile('README.md');
+  const disclosureMatches = readme.match(/AI assistance/g) || [];
+  equal(disclosureMatches.length, 1);
+  const disclosureLine = readme.split('\n').find((line) => line.includes('AI assistance'));
+  ok(disclosureLine.length < 180);
+  equal(/GPT|Claude|Gemini|Devin|SWE|Copilot/i.test(disclosureLine), false);
+});
+
+test('project text avoids em dashes, en dashes, and eyebrow copy in the interface', () => {
+  const files = [
+    'index.html',
+    'styles.css',
+    'src/chmod_engine.js',
+    'src/app.js',
+    'sw.js',
+    'README.md',
+    'PRODUCT.md',
+    'DESIGN.md'
+  ];
+  for (const file of files) {
+    const content = readProjectFile(file);
+    equal(/[—–]/.test(content), false, `${file} contains an em or en dash`);
+  }
+  const html = readProjectFile('index.html');
+  equal(/class="[^"]*(eyebrow|kicker|tagline)/i.test(html), false);
+});
+
+test('test file uses relocation-safe project paths and no machine-specific absolute path', () => {
+  ok(existsSync(projectRoot));
+  const testSource = readProjectFile('tests/chmodmap.test.mjs');
+  ok(testSource.includes("fileURLToPath(new URL('..', import.meta.url))"));
+  const testHomePrefix = ['', 'Users', ''].join('/');
+  equal(testSource.includes(testHomePrefix), false);
+  equal(readdirSync(projectRoot).includes('src'), true);
+  equal(readdirSync(projectRoot).includes('tests'), true);
+});
+
+test('assertion budget is satisfied', () => {
+  ok(assertionCount >= 300);
+  console.log(`ASSERTION_COUNT ${assertionCount}`);
+});

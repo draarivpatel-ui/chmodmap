@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ChmodMap is an offline POSIX chmod, special bits, umask, and effective access simulator.">
+  <meta name="theme-color" content="#07110f">
+  <title>ChmodMap</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <script src="src/chmod_engine.js" defer></script>
+  <script src="src/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#mainContent">Skip to main content</a>
+
+  <header class="app-header">
+    <div class="brand-lockup">
+      <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+        <rect x="5" y="10" width="54" height="44" rx="8"></rect>
+        <path d="M15 22h12M15 30h20M15 38h14"></path>
+        <path d="M43 21l5 5-11 11-6 1 1-6z"></path>
+      </svg>
+      <h1>ChmodMap</h1>
+    </div>
+    <nav class="quick-nav" aria-label="Workbench sections">
+      <a href="#modePanel">Mode</a>
+      <a href="#umaskPanel">umask</a>
+      <a href="#accessPanel">Access</a>
+      <a href="#exportPanel">Export</a>
+    </nav>
+    <div class="header-actions">
+      <button type="button" id="themeToggle" class="button button-quiet" aria-pressed="true">Light mode</button>
+    </div>
+  </header>
+
+  <main id="mainContent" class="app-main">
+    <section class="status-console" aria-label="Current permission state">
+      <div class="octal-readout">
+        <span class="readout-label">octal</span>
+        <output id="octalReadout" class="readout-value" for="octalInput">0644</output>
+      </div>
+      <div class="ls-readout">
+        <span class="readout-label">ls -l</span>
+        <output id="lsPreview" class="readout-value">-rw-r--r--</output>
+      </div>
+      <div class="binary-readout">
+        <span class="readout-label">12 bits</span>
+        <output id="binaryReadout" class="readout-value">000110100100</output>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <aside class="control-rail" aria-label="ChmodMap controls">
+        <section class="panel control-panel" aria-labelledby="presetsTitle">
+          <div class="section-heading-row">
+            <h2 id="presetsTitle">Starter presets</h2>
+          </div>
+          <div id="presetList" class="preset-list"></div>
+        </section>
+
+        <section class="panel control-panel" aria-labelledby="inputTitle">
+          <div class="section-heading-row">
+            <h2 id="inputTitle">Mode input</h2>
+          </div>
+          <form id="modeForm" class="control-stack" novalidate>
+            <div class="control-group">
+              <label for="targetNameInput">Target name</label>
+              <input id="targetNameInput" type="text" value="deploy.sh" autocomplete="off" spellcheck="false" maxlength="240">
+            </div>
+
+            <fieldset class="control-group">
+              <legend>Object type</legend>
+              <div class="segmented-control" role="radiogroup" aria-label="Object type">
+                <label>
+                  <input type="radio" name="objectType" value="file" checked>
+                  <span>File</span>
+                </label>
+                <label>
+                  <input type="radio" name="objectType" value="directory">
+                  <span>Directory</span>
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="field-grid two-columns">
+              <div class="control-group">
+                <label for="octalInput">Octal mode</label>
+                <input id="octalInput" class="code-input" type="text" value="0644" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4" aria-describedby="octalHelp">
+                <p id="octalHelp" class="field-note">Use one to four octal digits.</p>
+              </div>
+              <div class="control-group">
+                <label for="umaskInput">umask</label>
+                <input id="umaskInput" class="code-input" type="text" value="0022" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4">
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label for="symbolicInput">Symbolic chmod clauses</label>
+              <div class="input-action-row">
+                <input id="symbolicInput" class="code-input" type="text" autocomplete="off" spellcheck="false" placeholder="u=rwX,g+r,o-rwx">
+                <button type="button" id="applySymbolicButton" class="button button-secondary">Apply</button>
+              </div>
+              <p class="field-note">Clauses use u, g, o, a with +, -, = and r, w, x, X, s, t.</p>
+            </div>
+
+            <p id="formError" class="form-error" role="alert" hidden></p>
+          </form>
+        </section>
+
+        <section class="panel control-panel" aria-labelledby="commandsTitle">
+          <div class="section-heading-row">
+            <h2 id="commandsTitle">Commands</h2>
+          </div>
+          <div class="command-list">
+            <div class="command-card">
+              <code id="octalCommand">chmod 0644 deploy.sh</code>
+              <button type="button" id="copyOctalCommand" class="button button-quiet">Copy octal</button>
+            </div>
+            <div class="command-card">
+              <code id="symbolicCommand">chmod a=,u=rw,g=r,o=r deploy.sh</code>
+              <button type="button" id="copySymbolicCommand" class="button button-quiet">Copy symbolic</button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="workspace-stack">
+        <section id="modePanel" class="panel" aria-labelledby="matrixTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="matrixTitle">12-bit permission matrix</h2>
+            <span id="specialStateBadge" class="state-badge">standard bits</span>
+          </div>
+          <div class="matrix-layout">
+            <div class="table-frame bit-matrix-frame">
+              <table class="bit-table" aria-label="Permission bit toggles">
+                <thead>
+                  <tr>
+                    <th scope="col">Class</th>
+                    <th scope="col">Read</th>
+                    <th scope="col">Write</th>
+                    <th scope="col">Execute</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="row">User</th>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="ur"><span>r</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="uw"><span>w</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="ux"><span>x</span></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Group</th>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="gr"><span>r</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="gw"><span>w</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="gx"><span>x</span></label></td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Other</th>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="or"><span>r</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="ow"><span>w</span></label></td>
+                    <td><label class="bit-toggle"><input type="checkbox" data-bit-key="ox"><span>x</span></label></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="special-bit-panel" aria-label="Special bit toggles">
+              <label class="special-toggle"><input type="checkbox" data-bit-key="suid"><span>SUID</span></label>
+              <label class="special-toggle"><input type="checkbox" data-bit-key="sgid"><span>SGID</span></label>
+              <label class="special-toggle"><input type="checkbox" data-bit-key="sticky"><span>Sticky</span></label>
+            </div>
+          </div>
+          <div id="bitStrip" class="bit-strip" aria-label="12-bit binary breakdown"></div>
+        </section>
+
+        <section id="umaskPanel" class="panel" aria-labelledby="umaskTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="umaskTitle">umask bitwise gate</h2>
+            <button type="button" id="cycleUmaskButton" class="button button-quiet">Try 0011</button>
+          </div>
+          <div class="umask-summary" aria-live="polite">
+            <div><span>new file</span><output id="newFileMode">0644</output></div>
+            <div><span>new directory</span><output id="newDirMode">0755</output></div>
+            <div><span>inverse mask</span><output id="inverseUmask">0755</output></div>
+          </div>
+          <div id="umaskDiagram" class="umask-diagram" role="group" aria-label="Interactive bitwise umask diagram"></div>
+          <p class="panel-note">Click a mask bit in the diagram to flip it. The result uses bitwise AND-NOT, so a masked write bit that is already absent does not subtract anything.</p>
+        </section>
+
+        <section id="accessPanel" class="panel" aria-labelledby="accessTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="accessTitle">Effective access simulator</h2>
+            <label class="inline-check"><input id="childOwnedInput" type="checkbox"><span>actor owns child entry</span></label>
+          </div>
+          <div class="table-frame access-table-frame">
+            <table class="access-table" aria-label="Actor by action access matrix">
+              <thead>
+                <tr>
+                  <th scope="col">Actor</th>
+                  <th scope="col">Read</th>
+                  <th scope="col">Write</th>
+                  <th scope="col">Execute or traverse</th>
+                  <th scope="col">Delete child</th>
+                </tr>
+              </thead>
+              <tbody id="accessMatrixBody"></tbody>
+            </table>
+          </div>
+          <div id="accessExplanation" class="access-explanation"></div>
+        </section>
+
+        <section class="panel" aria-labelledby="findingsTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="findingsTitle">Security findings</h2>
+            <button type="button" id="hardenButton" class="button button-primary">Apply hardening</button>
+          </div>
+          <div id="findingsList" class="findings-list"></div>
+        </section>
+
+        <section id="exportPanel" class="panel" aria-labelledby="exportTitle">
+          <div class="section-heading-row">
+            <h2 id="exportTitle">Export and restore</h2>
+          </div>
+          <div class="export-grid">
+            <div class="export-actions">
+              <button type="button" id="downloadCsvButton" class="button button-secondary">Download CSV</button>
+              <button type="button" id="downloadMarkdownButton" class="button button-secondary">Download Markdown</button>
+              <button type="button" id="downloadJsonButton" class="button button-secondary">Download JSON</button>
+              <button type="button" id="copyJsonButton" class="button button-quiet">Copy JSON</button>
+            </div>
+            <div class="restore-box">
+              <label for="restoreText">Restore workspace JSON</label>
+              <textarea id="restoreText" rows="7" spellcheck="false" placeholder="Paste a ChmodMap JSON workspace here"></textarea>
+              <div class="button-row wrap-row">
+                <button type="button" id="restoreTextButton" class="button button-secondary">Restore pasted JSON</button>
+                <button type="button" id="restoreFileButton" class="button button-quiet">Choose JSON file</button>
+                <input id="restoreFileInput" class="visually-hidden" type="file" accept="application/json,.json">
+              </div>
+              <p id="restoreError" class="form-error" role="alert" hidden></p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="statusLive" class="visually-hidden" aria-live="polite"></div>
+</body>
+</html>
