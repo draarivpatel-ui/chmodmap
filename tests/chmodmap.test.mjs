@@ -233,6 +233,34 @@ test('symbolic parser rejects malformed clauses and permission-copy letters', ()
   }
 });
 
+test('symbolic clauses reject stray characters instead of reading them as an assignment', () => {
+  // These characters sit between + and = in ASCII, so an operator class written as a range matched them.
+  const stray = ['.', '/', '0', '5', '9', ':', ';', '<'];
+  const invalid = ['u=rwx;', 'u+x.', 'u=x5'];
+  for (const character of stray) {
+    invalid.push('u+x' + character, 'u=rw' + character, 'u' + character + 'x', character + 'x', 'u+r,g' + character + 'w');
+  }
+  for (const value of invalid) {
+    throws(() => engine.parseSymbolicMode(value), /invalid symbolic clause/, value);
+    throws(() => symbolicApply(0o644, value), /invalid symbolic clause/, value);
+  }
+  throws(() => engine.restoreWorkspace(engine.exportWorkspace({ symbolic: 'u+x.' })), /invalid symbolic clause/);
+
+  const accepted = [
+    ['u+x', 0o744],
+    ['u-x', 0o644],
+    ['u=x', 0o144],
+    ['+x', 0o755],
+    ['-w', 0o444],
+    ['=rw', 0o666],
+    ['u+r-wx', 0o444],
+    ['u=rwX,g+r,o-rwx', 0o640]
+  ];
+  for (const [clause, expected] of accepted) {
+    equal(symbolicApply(0o644, clause), expected, clause);
+  }
+});
+
 test('symbolic application covers plus, minus, assignment, and comma chains', () => {
   const cases = [
     [0, 'u+r', 'file', 0, 0o400],
@@ -322,19 +350,19 @@ test('absolute symbolic reconstruction is copy-ready and round-trips special bit
 test('umask creation math is exact bitwise AND-NOT rather than subtraction', () => {
   const umask011 = engine.umaskCreation(0o011);
   equal(umask011.fileMode, 0o666);
-  equal(umask011.fileModeOctal, '666');
+  equal(umask011.fileModeOctal, '0666');
   equal(umask011.directoryMode, 0o766);
-  equal(umask011.directoryModeOctal, '766');
-  notEqual(umask011.fileModeOctal, '655');
+  equal(umask011.directoryModeOctal, '0766');
+  notEqual(umask011.fileModeOctal, '0655');
   match(umask011.subtractionWarning, /bitwise gate/);
 
   const cases = [
-    [0, '666', '777'],
-    [0o022, '644', '755'],
-    [0o027, '640', '750'],
-    [0o077, '600', '700'],
-    [0o002, '664', '775'],
-    [0o777, '000', '000']
+    [0, '0666', '0777'],
+    [0o022, '0644', '0755'],
+    [0o027, '0640', '0750'],
+    [0o077, '0600', '0700'],
+    [0o002, '0664', '0775'],
+    [0o777, '0000', '0000']
   ];
   for (const [umask, fileExpected, dirExpected] of cases) {
     const result = engine.umaskCreation(umask);
@@ -350,6 +378,28 @@ test('umask creation math is exact bitwise AND-NOT rather than subtraction', () 
   equal(engine.formatUmask(0o027), '0027');
   throws(() => engine.parseUmask('1777'));
   throws(() => engine.parseUmask('888'));
+});
+
+test('umask creation reports every octal string with four digits', () => {
+  for (let umask = 0; umask <= 0o777; umask += 1) {
+    const creation = engine.umaskCreation(umask);
+    const label = `umask ${engine.formatUmask(umask)}`;
+    for (const [key, value] of Object.entries(creation)) {
+      if (key.endsWith('Octal')) match(value, /^[0-7]{4}$/, `${key} for ${label}`);
+    }
+    equal(creation.umaskOctal, engine.formatUmask(umask), label);
+    equal(creation.inverseUmaskOctal, engine.formatOctal(creation.inverseUmask), label);
+    equal(creation.fileModeOctal, engine.formatOctal(creation.fileMode), label);
+    equal(creation.directoryModeOctal, engine.formatOctal(creation.directoryMode), label);
+  }
+  equal(engine.umaskCreation(0o022).inverseUmaskOctal, '0755');
+
+  const html = readProjectFile('index.html');
+  const staticOutput = (id) => html.match(new RegExp(`<output id="${id}"[^>]*>([^<]+)</output>`))[1];
+  const defaults = engine.umaskCreation(0o022);
+  equal(staticOutput('newFileMode'), defaults.fileModeOctal);
+  equal(staticOutput('newDirMode'), defaults.directoryModeOctal);
+  equal(staticOutput('inverseUmask'), defaults.inverseUmaskOctal);
 });
 
 test('POSIX owner precedence denies owner even when group bits allow access', () => {
@@ -821,8 +871,8 @@ test('team umask preset demonstrates the documented creation result', () => {
   const preset = engine.presetById('team-umask-0027');
   const creation = engine.umaskCreation(preset.umask);
   equal(creation.fileMode, preset.mode);
-  equal(creation.fileModeOctal, '640');
-  equal(creation.directoryModeOctal, '750');
+  equal(creation.fileModeOctal, '0640');
+  equal(creation.directoryModeOctal, '0750');
 });
 
 test('CSV export includes bit breakdown, actor matrix, findings, and formula-injection neutralization', () => {
@@ -847,8 +897,8 @@ test('CSV export includes bit breakdown, actor matrix, findings, and formula-inj
   ok(lines.some((line) => line.startsWith('finding,critical,special-bit-writable')));
   ok(csv.includes("'=HYPERLINK evil"));
   ok(csv.includes('mode_octal,4777'));
-  ok(csv.includes('file_create,640'));
-  ok(csv.includes('directory_create,750'));
+  ok(csv.includes('file_create,0640'));
+  ok(csv.includes('directory_create,0750'));
   match(csv, /umask uses bitwise|bitwise-AND/);
 });
 
@@ -862,8 +912,8 @@ test('Markdown brief contains exact mode, umask, access, command, and finding se
   match(markdown, /# ChmodMap permissions brief/);
   match(markdown, /Octal: `0070`/);
   match(markdown, /ls field: `----rwx---`/);
-  match(markdown, /0o666 & ~0027 = 640/);
-  match(markdown, /0o777 & ~0027 = 750/);
+  match(markdown, /0o666 & ~0027 = 0640/);
+  match(markdown, /0o777 & ~0027 = 0750/);
   match(markdown, /chmod 0070 team-data\.txt/);
   match(markdown, /\| owner \| denied \| denied \| denied \| denied \|/);
   match(markdown, /\| group member \| allowed \| allowed \| allowed \| denied \|/);
@@ -1045,6 +1095,29 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   equal(manifest.icons[0].src, 'icon.svg');
   ok(!JSON.stringify(manifest).includes('http://'));
   ok(!JSON.stringify(manifest).includes('https://'));
+});
+
+test('print stylesheet removes the audit and restore editing controls', () => {
+  const css = readProjectFile('styles.css');
+  const printStart = css.indexOf('@media print');
+  ok(printStart !== -1);
+  const hiddenSelectors = new Set();
+  for (const [, selectorList] of css.slice(printStart).matchAll(/([^{}]+)\{\s*display: none !important;\s*\}/g)) {
+    for (const selector of selectorList.split(',')) hiddenSelectors.add(selector.trim());
+  }
+  for (const selector of ['#auditInput', '.restore-box', '.control-rail', '.quick-nav', '.button']) {
+    ok(hiddenSelectors.has(selector), `${selector} is not hidden in print`);
+  }
+});
+
+test('manifest theme color matches the dark theme-color declared by the page', () => {
+  const html = readProjectFile('index.html');
+  const manifest = JSON.parse(readProjectFile('manifest.webmanifest'));
+  const meta = html.match(/<meta name="theme-color" content="([^"]+)">/);
+  ok(meta);
+  equal(manifest.theme_color, meta[1]);
+  equal(manifest.theme_color, '#07110f');
+  equal(manifest.background_color, '#07110f');
 });
 
 test('README carries exactly one concise AI-assistance disclosure without model names', () => {

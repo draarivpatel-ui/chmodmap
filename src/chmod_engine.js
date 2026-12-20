@@ -260,11 +260,11 @@
     const rawClauses = text.split(',');
     invariant(rawClauses.every(function nonEmpty(clause) { return clause.length > 0; }), 'symbolic mode contains an empty clause');
     return rawClauses.map(function parseClause(raw) {
-      const match = /^([ugoa]*)((?:[+-=][rwxXst]*)+)$/.exec(raw);
+      const match = /^([ugoa]*)((?:[-+=][rwxXst]*)+)$/.exec(raw);
       invariant(match !== null, 'invalid symbolic clause ' + raw);
       const actionText = match[2];
       const operations = [];
-      const operationPattern = /([+-=])([rwxXst]*)/g;
+      const operationPattern = /([-+=])([rwxXst]*)/g;
       let operationMatch;
       let consumed = '';
       while ((operationMatch = operationPattern.exec(actionText)) !== null) {
@@ -421,19 +421,19 @@
       umaskOctal: formatUmask(umask),
       umaskBinary: umask.toString(2).padStart(9, '0'),
       inverseUmask,
-      inverseUmaskOctal: inverseUmask.toString(8).padStart(3, '0'),
+      inverseUmaskOctal: inverseUmask.toString(8).padStart(4, '0'),
       inverseUmaskBinary: inverseUmask.toString(2).padStart(9, '0'),
       fileBase: FILE_CREATION_BASE,
-      fileBaseOctal: FILE_CREATION_BASE.toString(8).padStart(3, '0'),
+      fileBaseOctal: FILE_CREATION_BASE.toString(8).padStart(4, '0'),
       fileBaseBinary: FILE_CREATION_BASE.toString(2).padStart(9, '0'),
       directoryBase: DIRECTORY_CREATION_BASE,
-      directoryBaseOctal: DIRECTORY_CREATION_BASE.toString(8).padStart(3, '0'),
+      directoryBaseOctal: DIRECTORY_CREATION_BASE.toString(8).padStart(4, '0'),
       directoryBaseBinary: DIRECTORY_CREATION_BASE.toString(2).padStart(9, '0'),
       fileMode,
-      fileModeOctal: fileMode.toString(8).padStart(3, '0'),
+      fileModeOctal: fileMode.toString(8).padStart(4, '0'),
       fileModeBinary: fileMode.toString(2).padStart(9, '0'),
       directoryMode,
-      directoryModeOctal: directoryMode.toString(8).padStart(3, '0'),
+      directoryModeOctal: directoryMode.toString(8).padStart(4, '0'),
       directoryModeBinary: directoryMode.toString(2).padStart(9, '0'),
       formula: 'created mode = base mode bitwise-AND bitwise-NOT umask',
       subtractionWarning: 'umask is a bitwise gate, not octal subtraction'

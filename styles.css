@@ -1357,6 +1357,8 @@ tbody tr + tr {
   .quick-nav,
   .header-actions,
   .control-rail,
+  #auditInput,
+  .restore-box,
   .button,
   .toast,
   .skip-link {
