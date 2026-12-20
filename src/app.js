@@ -169,6 +169,42 @@
     }
   }
 
+  function findControlByAttribute(container, attribute, value) {
+    return Array.from(container.querySelectorAll('[' + attribute + ']')).find(function matchesValue(control) {
+      return control.getAttribute(attribute) === value;
+    });
+  }
+
+  function captureFocusSnapshot() {
+    const active = document.activeElement;
+    if (!active || typeof active.closest !== 'function') return null;
+
+    const umaskBit = active.closest('[data-umask-bit]');
+    if (umaskBit && elements.umaskDiagram.contains(umaskBit)) {
+      return { type: 'umask-bit', value: umaskBit.getAttribute('data-umask-bit') };
+    }
+
+    const presetButton = active.closest('[data-preset-id]');
+    if (presetButton && elements.presetList.contains(presetButton)) {
+      return { type: 'preset', value: presetButton.getAttribute('data-preset-id') };
+    }
+
+    return null;
+  }
+
+  function restoreFocusSnapshot(snapshot) {
+    if (!snapshot) return;
+    let target = null;
+    if (snapshot.type === 'umask-bit') {
+      target = findControlByAttribute(elements.umaskDiagram, 'data-umask-bit', snapshot.value);
+    } else if (snapshot.type === 'preset') {
+      target = findControlByAttribute(elements.presetList, 'data-preset-id', snapshot.value);
+    }
+    if (target && typeof target.focus === 'function') {
+      target.focus({ preventScroll: true });
+    }
+  }
+
   function copyText(text, successMessage) {
     function fallbackCopy() {
       const scratch = document.createElement('textarea');
@@ -235,8 +271,9 @@
 
     function bitCell(row, index, bit, x, y, bitWidth, bitHeight, centerY) {
       if (row.interactive) {
-        return '<g class="umask-bit" data-umask-bit="' + index + '" tabindex="0" role="button" aria-pressed="' + (bit === '1' ? 'true' : 'false') + '" aria-label="Toggle umask bit ' + bitLabels[index] + '">' +
+        return '<g class="umask-bit" data-umask-bit="' + index + '" tabindex="0" role="button" aria-pressed="' + (bit === '1' ? 'true' : 'false') + '" aria-label="umask bit ' + bitLabels[index] + ' is ' + bit + '; activate to ' + (bit === '1' ? 'clear it to 0' : 'set it to 1') + '">' +
           '<rect x="' + x + '" y="' + y + '" width="' + bitWidth + '" height="' + bitHeight + '"></rect>' +
+          '<rect class="umask-focus-ring" x="' + (x - 4) + '" y="' + (y - 4) + '" width="' + (bitWidth + 8) + '" height="' + (bitHeight + 8) + '"></rect>' +
           '<text x="' + (x + bitWidth / 2) + '" y="' + centerY + '">' + bit + '</text>' +
           '</g>';
       }
@@ -263,7 +300,7 @@
         { key: 'dirResult', label: 'dir result ' + creation.directoryModeOctal, bits: creation.directoryModeBinary, interactive: false }
       ];
       const height = top + labels.length * rowHeight + 28;
-      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Bitwise umask creation diagram">'];
+      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="group" aria-label="Bitwise umask creation diagram">'];
 
       for (let index = 0; index < 9; index += 1) {
         const x = startX + index * (bitWidth + gap);
@@ -307,7 +344,7 @@
         { key: 'dr', label: 'dr', bits: creation.directoryModeBinary, interactive: false }
       ];
       const height = top + 9 * rowHeight + 42;
-      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="img" aria-label="Compact bitwise umask creation diagram">'];
+      const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="group" aria-label="Compact bitwise umask creation diagram">'];
 
       series.forEach(function renderSeriesHeading(column, columnIndex) {
         const x = startX + columnIndex * (bitWidth + gap);
@@ -452,12 +489,13 @@
 
   function renderAll(options) {
     const settings = options || {};
+    const focusSnapshot = captureFocusSnapshot();
     const simulation = engine.simulate(state);
     renderTheme();
 
     elements.octalReadout.value = simulation.octal;
     elements.lsPreview.value = simulation.ls;
-    elements.binaryReadout.value = simulation.binary.split('').join(' ');
+    elements.binaryReadout.value = engine.formatBinaryGroups(simulation.binary);
 
     syncInput(elements.targetNameInput, state.targetName);
     syncInput(elements.octalInput, simulation.octal);
@@ -489,6 +527,7 @@
     renderUmaskDiagram(simulation.umask);
     renderAccessMatrix(simulation);
     renderFindings(simulation);
+    restoreFocusSnapshot(focusSnapshot);
 
     if (settings.message) {
       announce(settings.message);

@@ -117,6 +117,12 @@
     return validateModeInteger(mode).toString(2).padStart(12, '0');
   }
 
+  function formatBinaryGroups(binary) {
+    invariant(typeof binary === 'string', 'binary mode must be a string');
+    invariant(/^[01]{12}$/.test(binary), 'binary mode must contain exactly 12 binary digits');
+    return binary.match(/.{3}/g).join(' ');
+  }
+
   function binaryToMode(binary) {
     invariant(typeof binary === 'string', 'binary mode must be a string');
     invariant(/^[01]{12}$/.test(binary), 'binary mode must contain exactly 12 binary digits');
@@ -1282,6 +1288,7 @@
     formatOctal,
     formatUmask,
     modeToBinary,
+    formatBinaryGroups,
     binaryToMode,
     bitBreakdown,
     classPermissionBits,

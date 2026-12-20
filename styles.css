@@ -31,7 +31,7 @@
   --radius-sm: 8px;
   --font-ui: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-code: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  --focus-ring: 0 0 0 3px rgba(110, 231, 183, 0.34);
+  --focus-ring: 0 0 0 3px var(--accent);
 }
 
 [data-theme="light"] {
@@ -43,8 +43,8 @@
   --surface-inset: #f3f8f5;
   --text: #10231f;
   --text-strong: #07110f;
-  --muted: #42695e;
-  --subtle: #66867c;
+  --muted: #3c6358;
+  --subtle: #456a5e;
   --line: #b7d1c7;
   --line-strong: #7ea898;
   --accent: #047857;
@@ -52,17 +52,17 @@
   --accent-ink: #e8fff6;
   --amber: #a16207;
   --amber-soft: #fef3c7;
-  --danger: #be123c;
+  --danger: #a80f35;
   --danger-soft: #ffe4e6;
   --warning: #a16207;
   --warning-soft: #fef9c3;
   --info: #0369a1;
   --info-soft: #e0f2fe;
-  --allow: #047857;
-  --deny: #be123c;
+  --allow: #065f46;
+  --deny: #a80f35;
   --shadow: 0 18px 50px rgba(21, 65, 53, 0.14);
   --shadow-small: 0 8px 20px rgba(21, 65, 53, 0.12);
-  --focus-ring: 0 0 0 3px rgba(4, 120, 87, 0.26);
+  --focus-ring: 0 0 0 3px var(--accent);
 }
 
 * {
@@ -803,6 +803,17 @@ tbody tr + tr {
 .umask-static.is-one rect {
   fill: var(--accent);
   stroke: var(--accent-strong);
+}
+
+.umask-bit rect.umask-focus-ring {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3;
+  rx: 10;
+}
+
+.umask-bit:focus-visible rect.umask-focus-ring {
+  stroke: var(--accent);
 }
 
 .umask-bit text,

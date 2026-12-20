@@ -48,7 +48,7 @@
       </div>
       <div class="binary-readout">
         <span class="readout-label">12 bits</span>
-        <output id="binaryReadout" class="readout-value">000110100100</output>
+        <output id="binaryReadout" class="readout-value">000 110 100 100</output>
       </div>
     </section>
 
@@ -258,7 +258,7 @@
               <div class="button-row wrap-row">
                 <button type="button" id="restoreTextButton" class="button button-secondary">Restore pasted JSON</button>
                 <button type="button" id="restoreFileButton" class="button button-quiet">Choose JSON file</button>
-                <input id="restoreFileInput" class="visually-hidden" type="file" accept="application/json,.json">
+                <input id="restoreFileInput" type="file" accept="application/json,.json" hidden tabindex="-1" aria-hidden="true">
               </div>
               <p id="restoreError" class="form-error" role="alert" hidden></p>
             </div>

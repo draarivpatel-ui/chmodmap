@@ -41,6 +41,37 @@ function findingIds(mode, options = {}) {
   return engine.analyzeSecurity(mode, options).map((finding) => finding.id);
 }
 
+function hexToRgb(hex) {
+  const found = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!found) throw new TypeError(`expected a six digit hex color, got ${hex}`);
+  const value = found[1];
+  return [0, 2, 4].map((index) => parseInt(value.slice(index, index + 2), 16));
+}
+
+function relativeLuminance(rgb) {
+  const [red, green, blue] = rgb.map((channel) => {
+    const normalized = channel / 255;
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+function contrastRatioRgb(foreground, background) {
+  const first = relativeLuminance(foreground);
+  const second = relativeLuminance(background);
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+function contrastRatioHex(foreground, background) {
+  return contrastRatioRgb(hexToRgb(foreground), hexToRgb(background));
+}
+
+function blendHexColors(foreground, background, alpha) {
+  const fg = hexToRgb(foreground);
+  const bg = hexToRgb(background);
+  return fg.map((channel, index) => alpha * channel + (1 - alpha) * bg[index]);
+}
+
 test('octal parser accepts canonical and compact forms and rejects invalid input', () => {
   const cases = [
     ['0', 0],
@@ -84,6 +115,22 @@ test('binary conversion validates exact 12-bit strings', () => {
   throws(() => engine.binaryToMode('1111111111111'));
   throws(() => engine.binaryToMode('00000000000x'));
   throws(() => engine.binaryToMode(null));
+});
+
+test('binary hero readout uses deterministic semantic three-bit groups', () => {
+  equal(engine.formatBinaryGroups('000000000000'), '000 000 000 000');
+  equal(engine.formatBinaryGroups('000110100100'), '000 110 100 100');
+  equal(engine.formatBinaryGroups('111111111111'), '111 111 111 111');
+  equal(engine.formatBinaryGroups(engine.modeToBinary(0o4755)), '100 111 101 101');
+  throws(() => engine.formatBinaryGroups('101'));
+  throws(() => engine.formatBinaryGroups('00000000000x'));
+  throws(() => engine.formatBinaryGroups(null));
+
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('src/app.js');
+  ok(html.includes('<output id="binaryReadout" class="readout-value">000 110 100 100</output>'));
+  ok(app.includes('engine.formatBinaryGroups(simulation.binary)'));
+  equal(app.includes("simulation.binary.split('').join(' ')"), false);
 });
 
 test('exhaustive octal, binary, and ls round-trips cover every 12-bit mode', () => {
@@ -627,6 +674,114 @@ test('bulk audit quotes hostile names and never adds execute bits or throws on j
   throws(() => engine.auditLsListing('x'.repeat(500001)));
 });
 
+test('restore file picker has one visible named keyboard control', () => {
+  const html = readProjectFile('index.html');
+  const inputMatch = html.match(/<input\b[^>]*\bid="restoreFileInput"[^>]*>/);
+  ok(inputMatch);
+  const inputTag = inputMatch[0];
+  ok(/\shidden[\s=>]/.test(inputTag));
+  ok(inputTag.includes('tabindex="-1"'));
+  ok(inputTag.includes('aria-hidden="true"'));
+  equal(inputTag.includes('visually-hidden'), false);
+
+  const buttonMatch = html.match(/<button\b[^>]*\bid="restoreFileButton"[^>]*>Choose JSON file<\/button>/);
+  ok(buttonMatch);
+  ok(html.indexOf('id="restoreFileButton"') < html.indexOf('id="restoreFileInput"'));
+});
+
+test('umask controls use group semantics, stateful names, and keyboard focus restoration', () => {
+  const app = readProjectFile('src/app.js');
+  const css = readProjectFile('styles.css');
+  equal((app.match(/<svg[^>]*role="img"/g) || []).length, 0);
+  equal((app.match(/<svg[^>]*role="group"/g) || []).length, 2);
+  ok(app.includes('aria-label="umask bit '));
+  ok(app.includes("' is ' + bit + '; activate to '"));
+  ok(app.includes('<rect class="umask-focus-ring"'));
+  ok(css.includes('.umask-bit rect.umask-focus-ring'));
+  ok(css.includes('.umask-bit:focus-visible rect.umask-focus-ring'));
+  ok(css.includes('stroke: var(--accent);'));
+  ok(app.includes("active.closest('[data-umask-bit]')"));
+  ok(app.includes("active.closest('[data-preset-id]')"));
+  ok(app.includes('findControlByAttribute(elements.umaskDiagram, \'data-umask-bit\', snapshot.value)'));
+  ok(app.includes('findControlByAttribute(elements.presetList, \'data-preset-id\', snapshot.value)'));
+
+  const renderAll = app.slice(app.indexOf('function renderAll(options)'), app.indexOf('function updateModeFromBit'));
+  const captureIndex = renderAll.indexOf('const focusSnapshot = captureFocusSnapshot();');
+  const restoreIndex = renderAll.indexOf('restoreFocusSnapshot(focusSnapshot);');
+  ok(captureIndex !== -1);
+  ok(restoreIndex !== -1);
+  ok(captureIndex < renderAll.indexOf('renderPresetList();'));
+  ok(restoreIndex > renderAll.indexOf('renderFindings(simulation);'));
+  ok(restoreIndex < renderAll.indexOf('if (settings.message)'));
+});
+
+test('light theme foreground tokens keep WCAG AA contrast in audited states', () => {
+  const css = readProjectFile('styles.css');
+  const lightMatch = css.match(/\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/);
+  ok(lightMatch);
+  const lightBlock = lightMatch[1];
+  function token(name) {
+    const found = lightBlock.match(new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})', 'i'));
+    ok(found, `--${name} missing`);
+    return found[1].toLowerCase();
+  }
+
+  const surface = token('surface');
+  const surfaceInset = token('surface-inset');
+  const accent = token('accent');
+  const muted = token('muted');
+  const subtle = token('subtle');
+  const allow = token('allow');
+  const deny = token('deny');
+  const danger = token('danger');
+  const dangerSoft = token('danger-soft');
+
+  const ratios = {
+    'muted on surface': contrastRatioHex(muted, surface),
+    'muted on inset': contrastRatioHex(muted, surfaceInset),
+    'subtle on surface': contrastRatioHex(subtle, surface),
+    'subtle on inset': contrastRatioHex(subtle, surfaceInset),
+    'selected bit caption': contrastRatioRgb(hexToRgb(muted), blendHexColors(accent, surfaceInset, 0.18)),
+    'allowed pill on surface': contrastRatioRgb(hexToRgb(allow), blendHexColors(allow, surface, 0.18)),
+    'allowed pill on inset': contrastRatioRgb(hexToRgb(allow), blendHexColors(allow, surfaceInset, 0.18)),
+    'denied pill on surface': contrastRatioRgb(hexToRgb(deny), blendHexColors(deny, surface, 0.18)),
+    'denied pill on inset': contrastRatioRgb(hexToRgb(deny), blendHexColors(deny, surfaceInset, 0.18)),
+    'critical severity token': contrastRatioHex(danger, dangerSoft)
+  };
+  for (const [label, ratio] of Object.entries(ratios)) {
+    ok(ratio >= 4.5, `${label} contrast ${ratio.toFixed(2)}:1`);
+  }
+});
+
+test('focus indicator uses the solid accent color with non-text contrast in both themes', () => {
+  const css = readProjectFile('styles.css');
+  function themeBlock(selector) {
+    const found = css.match(new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*\\{([\\s\\S]*?)\\n\\}'));
+    ok(found, `${selector} block missing`);
+    return found[1];
+  }
+  function token(block, name) {
+    const found = block.match(new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})', 'i'));
+    ok(found, `--${name} missing`);
+    return found[1].toLowerCase();
+  }
+
+  const themes = [
+    ['dark', themeBlock(':root')],
+    ['light', themeBlock('[data-theme="light"]')]
+  ];
+  for (const [name, block] of themes) {
+    const ring = block.match(/--focus-ring:\s*([^;]+);/);
+    ok(ring, `${name} focus ring missing`);
+    equal(ring[1].trim(), '0 0 0 3px var(--accent)');
+    const accent = token(block, 'accent');
+    for (const surfaceName of ['bg', 'bg-soft', 'surface', 'surface-strong', 'surface-inset']) {
+      const ratio = contrastRatioHex(accent, token(block, surfaceName));
+      ok(ratio >= 3, `${name} focus accent on ${surfaceName} contrast ${ratio.toFixed(2)}:1`);
+    }
+  }
+});
+
 test('bulk audit panel is wired, escaped, and kept out of saved workspaces', () => {
   const html = readProjectFile('index.html');
   const app = readProjectFile('src/app.js');
@@ -882,6 +1037,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
+  ok(sw.includes("CACHE_PREFIX + 'v3'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
