@@ -4,6 +4,18 @@
   const engine = globalThis.ChmodMapEngine;
   const STORAGE_KEY = 'chmodmap.workspace.v1';
   const UMASK_EXAMPLES = [0o011, 0o022, 0o027];
+  const AUDIT_EXAMPLE = [
+    'total 72',
+    'drwxr-xr-x  5 alice staff  160 Dec 10 09:14 public',
+    'drwxrwxrwx  2 alice staff   64 Dec 10 09:14 tmp',
+    '-rwxrwxrwx  1 alice staff 2048 Dec 10 09:14 deploy.sh',
+    '-rwsrwxr-x  1 root  staff 8432 Dec 10 09:14 backup-helper',
+    '-rw-r--r--  1 alice staff  411 Dec 10 09:14 id_ed25519',
+    '-r--------  1 alice staff  411 Dec 10 09:14 id_rsa',
+    '-rw-rw-rw-  1 alice staff  930 Dec 10 09:14 team notes.txt',
+    '-rw-r--r--  1 alice staff  120 Dec 10 09:14 README.md',
+    'lrwxrwxrwx  1 alice staff    6 Dec 10 09:14 latest -> public'
+  ].join('\n');
 
   if (!engine) {
     throw new Error('ChmodMap engine did not load');
@@ -65,6 +77,16 @@
     accessExplanation: byId('accessExplanation'),
     hardenButton: byId('hardenButton'),
     findingsList: byId('findingsList'),
+    auditInput: byId('auditInput'),
+    auditExampleButton: byId('auditExampleButton'),
+    auditClearButton: byId('auditClearButton'),
+    auditResults: byId('auditResults'),
+    auditSummary: byId('auditSummary'),
+    auditCopyAllButton: byId('auditCopyAllButton'),
+    auditRiskList: byId('auditRiskList'),
+    auditSkipped: byId('auditSkipped'),
+    auditSkippedSummary: byId('auditSkippedSummary'),
+    auditSkippedList: byId('auditSkippedList'),
     downloadCsvButton: byId('downloadCsvButton'),
     downloadMarkdownButton: byId('downloadMarkdownButton'),
     downloadJsonButton: byId('downloadJsonButton'),
@@ -359,6 +381,65 @@
       : 'No automatic hardening change is available';
   }
 
+  // The pasted listing stays in this tab only. It is never saved or exported.
+  let auditRisks = [];
+
+  function countLabel(count, singular, plural) {
+    return count + ' ' + (count === 1 ? singular : plural);
+  }
+
+  function renderAudit() {
+    const text = elements.auditInput.value;
+    auditRisks = [];
+    elements.auditRiskList.innerHTML = '';
+    elements.auditSkippedList.innerHTML = '';
+    elements.auditSkipped.hidden = true;
+    elements.auditCopyAllButton.hidden = true;
+    elements.auditResults.hidden = text.trim() === '';
+    if (elements.auditResults.hidden) {
+      elements.auditSummary.textContent = '';
+      return;
+    }
+
+    let audit;
+    try {
+      audit = engine.auditLsListing(text);
+    } catch (error) {
+      elements.auditSummary.textContent = error.message;
+      return;
+    }
+
+    auditRisks = audit.risks;
+    if (audit.checkedCount === 0) {
+      elements.auditSummary.textContent = 'No files or directories found in this text.';
+    } else {
+      elements.auditSummary.textContent = audit.riskyCount === 0
+        ? 'No risks found in ' + countLabel(audit.checkedCount, 'item', 'items') + ' checked.'
+        : countLabel(audit.riskyCount, 'risky item', 'risky items') + ' out of ' + audit.checkedCount + ' checked.';
+    }
+    elements.auditCopyAllButton.hidden = audit.riskyCount === 0;
+
+    elements.auditRiskList.innerHTML = audit.risks.map(function renderRisk(risk, index) {
+      const reasons = risk.findings.map(function renderReason(finding) {
+        return '<li><strong>' + escapeHtml(finding.title) + '.</strong> ' + escapeHtml(finding.detail) + '</li>';
+      }).join('');
+      return '<li class="finding-card">' +
+        '<span class="severity-token severity-' + escapeHtml(risk.severity) + '">' + escapeHtml(risk.severity) + '</span>' +
+        '<div class="audit-risk"><h3>' + risk.rank + '. ' + escapeHtml(risk.path) + '</h3>' +
+        '<p class="audit-mode">' + escapeHtml(risk.ls) + ' ' + escapeHtml(risk.octal) + ' to ' + escapeHtml(risk.fixedOctal) + '</p>' +
+        '<ul class="audit-reasons">' + reasons + '</ul>' +
+        '<div class="command-card audit-command"><code>' + escapeHtml(risk.command) + '</code>' +
+        '<button type="button" class="button button-secondary" data-audit-index="' + index + '" aria-label="Copy fix for ' + escapeHtml(risk.path) + '">Copy fix</button></div>' +
+        '</div></li>';
+    }).join('');
+
+    elements.auditSkipped.hidden = audit.skipped.length === 0;
+    elements.auditSkippedSummary.textContent = countLabel(audit.skipped.length, 'line', 'lines') + ' not audited';
+    elements.auditSkippedList.innerHTML = audit.skipped.map(function renderSkipped(item) {
+      return '<li>Line ' + item.line + ', ' + escapeHtml(item.reason) + '. <code>' + escapeHtml(item.text) + '</code></li>';
+    }).join('');
+  }
+
   function renderTheme() {
     document.documentElement.dataset.theme = state.theme;
     elements.themeToggle.textContent = state.theme === 'dark' ? 'Light mode' : 'Dark mode';
@@ -593,6 +674,25 @@
       showToast('Hardening applied as ' + plan.hardenedOctal + '.');
     });
 
+    elements.auditInput.addEventListener('input', renderAudit);
+    elements.auditExampleButton.addEventListener('click', function loadAuditExample() {
+      elements.auditInput.value = AUDIT_EXAMPLE;
+      renderAudit();
+    });
+    elements.auditClearButton.addEventListener('click', function clearAudit() {
+      elements.auditInput.value = '';
+      renderAudit();
+      elements.auditInput.focus();
+    });
+    elements.auditRiskList.addEventListener('click', function onCopyFix(event) {
+      const button = event.target.closest('[data-audit-index]');
+      const risk = button && auditRisks[Number(button.getAttribute('data-audit-index'))];
+      if (risk) copyText(risk.command, 'Fix command copied.');
+    });
+    elements.auditCopyAllButton.addEventListener('click', function copyAllFixes() {
+      copyText(auditRisks.map(function toCommand(risk) { return risk.command; }).join('\n'), 'All fix commands copied.');
+    });
+
     elements.downloadCsvButton.addEventListener('click', function downloadCsv() {
       downloadText('chmodmap-' + engine.formatOctal(state.mode) + '.csv', engine.generateCsvReport(state), 'text/csv;charset=utf-8');
       showToast('CSV report downloaded.');
@@ -646,6 +746,7 @@
 
   loadState();
   wireEvents();
+  renderAudit();
   renderAll({ message: 'ChmodMap ready.' });
   registerServiceWorker();
 })();

@@ -10,6 +10,7 @@
   'use strict';
 
   const MODE_MAX = 0o7777;
+  const GROUP_OTHER_BITS = 0o077;
   const UMASK_MAX = 0o777;
   const SUID_BIT = 0o4000;
   const SGID_BIT = 0o2000;
@@ -56,6 +57,11 @@
   });
 
   const SSH_PRIVATE_KEY_PATTERN = /^id_(ed25519|rsa|ecdsa|ecdsa_sk|ed25519_sk|dsa)$/;
+  const SHARED_TEMP_BASENAMES = Object.freeze(['tmp', 'temp']);
+  const SHARED_TEMP_PATHS = Object.freeze(['/dev/shm']);
+  const SEVERITY_ORDER = Object.freeze(['critical', 'high', 'warning', 'info']);
+  const LISTING_MAX_LENGTH = 500000;
+  const LISTING_MAX_LINE_LENGTH = 2048;
   const WORKSPACE_VERSION = 1;
   const WORKSPACE_KEYS = Object.freeze([
     'version',
@@ -377,12 +383,25 @@
     return "'" + value.replace(/'/g, "'\\''") + "'";
   }
 
-  function chmodCommands(mode, target) {
+  // GNU chmod keeps SUID and SGID on a directory unless a numeric mode has five
+  // or more digits or a symbolic mode names the bits, so directory commands must
+  // clear them explicitly. With a known originalMode, only do so when needed.
+  function chmodCommands(mode, target, options) {
     const validMode = validateModeInteger(mode);
-    const targetName = target === undefined || target === '' ? 'path' : String(target);
+    const settings = options || {};
+    const objectType = normalizeObjectType(settings.objectType);
+    const rawName = target === undefined || target === '' ? 'path' : String(target);
+    const targetName = rawName.startsWith('-') ? './' + rawName : rawName;
+    const possibleBits = settings.originalMode === undefined
+      ? SUID_BIT | SGID_BIT
+      : validateModeInteger(settings.originalMode, 'originalMode');
+    const bitsToClear = objectType === 'directory' ? possibleBits & (SUID_BIT | SGID_BIT) & ~validMode : 0;
+    let symbolic = symbolicAbsoluteMode(validMode);
+    if ((bitsToClear & SUID_BIT) !== 0) symbolic += ',u-s';
+    if ((bitsToClear & SGID_BIT) !== 0) symbolic += ',g-s';
     return {
-      octal: 'chmod ' + formatOctal(validMode) + ' ' + shellQuote(targetName),
-      symbolic: 'chmod ' + shellQuote(symbolicAbsoluteMode(validMode)) + ' ' + shellQuote(targetName)
+      octal: 'chmod ' + (bitsToClear !== 0 ? '0' : '') + formatOctal(validMode) + ' ' + shellQuote(targetName),
+      symbolic: 'chmod ' + shellQuote(symbolic) + ' ' + shellQuote(targetName)
     };
   }
 
@@ -571,7 +590,7 @@
   }
 
   function targetBasename(targetName) {
-    const normalized = normalizeTargetName(targetName).replace(/\\/g, '/');
+    const normalized = String(targetName || '').replace(/\\/g, '/');
     const pieces = normalized.split('/').filter(Boolean);
     return pieces.length === 0 ? '' : pieces[pieces.length - 1].toLowerCase();
   }
@@ -579,12 +598,20 @@
   function sshTargetKind(modeInput, options) {
     const settings = options || {};
     const objectType = normalizeObjectType(settings.objectType || settings.type || 'file');
-    const targetName = normalizeTargetName(settings.targetName || settings.name || settings.path);
+    const targetName = String(settings.targetName || settings.name || settings.path || '');
     const base = targetBasename(targetName);
     const normalizedPath = targetName.replace(/\\/g, '/').toLowerCase();
     if (objectType === 'directory' && (base === '.ssh' || normalizedPath.endsWith('/.ssh'))) return 'sshDirectory';
     if (objectType === 'file' && SSH_PRIVATE_KEY_PATTERN.test(base)) return 'sshPrivateKey';
     return null;
+  }
+
+  function isSharedTempDirectory(options) {
+    const settings = options || {};
+    if (normalizeObjectType(settings.objectType || settings.type || 'file') !== 'directory') return false;
+    const targetName = String(settings.targetName || settings.name || settings.path || '');
+    const normalizedPath = targetName.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/\/+$/, '').toLowerCase();
+    return SHARED_TEMP_BASENAMES.includes(targetBasename(targetName)) || SHARED_TEMP_PATHS.includes(normalizedPath);
   }
 
   function addFinding(findings, id, severity, title, detail, remediation) {
@@ -605,30 +632,51 @@
     const bits = classPermissionBits(mode);
     const lowPermissionBits = mode & ALL_PERMISSION_BITS;
     const stickyProtectsDirectory = objectType === 'directory' && bits.special.sticky;
+    const sshKind = sshTargetKind(mode, settings);
+    const openTempDirectory = isSharedTempDirectory(settings) && bits.other.write && !bits.special.sticky;
 
-    if (bits.other.write && !stickyProtectsDirectory) {
+    if (openTempDirectory) {
+      addFinding(
+        findings,
+        'temp-dir-missing-sticky',
+        'high',
+        'Shared temp directory is missing the sticky bit',
+        'Without the sticky bit, any user who can write here can delete or rename files that belong to other users.',
+        'Add the sticky bit with chmod +t, which makes 0777 into 1777. Keep other-write so every user can still create temp files.'
+      );
+    } else if (bits.other.write && !stickyProtectsDirectory) {
       addFinding(
         findings,
         'world-writable',
         'high',
         'World writable without sticky protection',
-        'The other-write bit lets any local user modify or replace this target.',
-        'Remove other-write with chmod o-w unless every user truly needs write access.'
+        objectType === 'directory'
+          ? 'The other-write bit lets any local user who can enter this directory create, rename, or delete entries.'
+          : 'The other-write bit lets any local user who can reach this file change its contents.',
+        sshKind
+          ? 'Remove all group and other access.'
+          : objectType === 'directory'
+            ? 'Remove other-write with chmod o-w, or add the sticky bit if every user truly needs to create files here.'
+            : 'Remove other-write with chmod o-w unless every user truly needs write access.'
       );
     }
 
-    if (lowPermissionBits === 0o777 && !stickyProtectsDirectory) {
+    if (lowPermissionBits === 0o777 && !stickyProtectsDirectory && !openTempDirectory) {
       addFinding(
         findings,
         'mode-0777',
         'critical',
         '0777 grants every action to everyone',
         'Read, write, and execute are open to owner, group, and other at the same time.',
-        'Use the least privilege needed, commonly 0755 for executables or 0644 for data files.'
+        sshKind
+          ? 'Keep SSH private keys and the .ssh directory owner-only.'
+          : objectType === 'directory'
+            ? 'Use the least privilege needed, commonly 0755 for directories.'
+            : 'Use the least privilege needed, commonly 0755 for executables or 0644 for data files.'
       );
     }
 
-    if ((bits.special.suid || bits.special.sgid) && (bits.group.write || bits.other.write)) {
+    if (objectType === 'file' && (bits.special.suid || bits.special.sgid) && (bits.group.write || bits.other.write)) {
       addFinding(
         findings,
         'special-bit-writable',
@@ -639,25 +687,27 @@
       );
     }
 
-    const sshKind = sshTargetKind(mode, settings);
-    if (sshKind === 'sshPrivateKey' && mode !== 0o600) {
+    if (sshKind === 'sshPrivateKey' && (mode & GROUP_OTHER_BITS) !== 0) {
       addFinding(
         findings,
         'ssh-private-key-mode',
         'high',
-        'SSH private key is not 0600',
-        'OpenSSH expects private keys such as id_ed25519 to be readable only by their owner and rejects keys that are too open.',
-        'Set exactly 0600 on the private key.'
+        'SSH private key is open to group or other',
+        'OpenSSH ignores a private key when group or other has any access to it.',
+        'Remove all group and other access. Both 0600 and 0400 are safe.'
       );
     }
-    if (sshKind === 'sshDirectory' && mode !== 0o700) {
+    if (sshKind === 'sshDirectory' && (mode & GROUP_OTHER_BITS) !== 0) {
+      const othersCanWrite = (mode & (CLASS_BITS.group.write | CLASS_BITS.other.write)) !== 0;
       addFinding(
         findings,
         'ssh-directory-mode',
-        'high',
-        'SSH directory is not 0700',
-        'The .ssh directory should be traversable only by its owner so key material and configuration stay private.',
-        'Set exactly 0700 on the .ssh directory.'
+        othersCanWrite ? 'high' : 'warning',
+        'SSH directory is open to group or other',
+        othersCanWrite
+          ? 'Another user could add or swap files such as authorized_keys, and sshd with StrictModes refuses key login when group or other can write here.'
+          : 'Other users can list or enter the directory that holds key material and configuration.',
+        'Remove all group and other access. 0700 is the usual mode.'
       );
     }
 
@@ -706,16 +756,26 @@
       }
     }
 
+    // SSH targets only ever lose bits, so a stricter mode such as 0400 is never loosened.
     if (sshKind === 'sshPrivateKey') {
-      hardened = 0o600;
-      note('ssh-key-0600', 'Set the private key to exactly 0600.');
+      if ((hardened & GROUP_OTHER_BITS) !== 0) {
+        hardened &= 0o600;
+        note('ssh-key-owner-only', 'Remove group and other access from the private key.');
+      }
     } else if (sshKind === 'sshDirectory') {
-      hardened = 0o700;
-      note('ssh-dir-0700', 'Set the .ssh directory to exactly 0700.');
+      if ((hardened & GROUP_OTHER_BITS) !== 0) {
+        hardened &= 0o700;
+        note('ssh-dir-owner-only', 'Remove group and other access from the .ssh directory.');
+      }
+    } else if (isSharedTempDirectory(settings) && (hardened & CLASS_BITS.other.write) !== 0) {
+      if ((hardened & STICKY_BIT) === 0) {
+        hardened |= STICKY_BIT;
+        note('add-sticky-bit', 'Add the sticky bit and keep the directory writable for everyone.');
+      }
     } else {
       const stickyProtectsDirectory = objectType === 'directory' && (hardened & STICKY_BIT) !== 0;
       const wasFullyOpen = (hardened & ALL_PERMISSION_BITS) === 0o777;
-      const specialWritableInitially = (hardened & (SUID_BIT | SGID_BIT)) !== 0 && (hardened & (CLASS_BITS.group.write | CLASS_BITS.other.write)) !== 0;
+      const specialWritableInitially = objectType === 'file' && (hardened & (SUID_BIT | SGID_BIT)) !== 0 && (hardened & (CLASS_BITS.group.write | CLASS_BITS.other.write)) !== 0;
       if ((hardened & CLASS_BITS.other.write) !== 0 && !stickyProtectsDirectory) {
         hardened &= ~CLASS_BITS.other.write;
         note('remove-other-write', 'Remove other-write.');
@@ -730,7 +790,7 @@
       }
     }
 
-    if (objectType === 'directory') {
+    if (objectType === 'directory' && settings.repairTraversal !== false) {
       const current = classPermissionBits(hardened);
       for (const className of ['user', 'group', 'other']) {
         if (current[className].read && !current[className].execute) {
@@ -748,7 +808,176 @@
       hardenedOctal: formatOctal(hardened),
       changed,
       actions,
-      commands: chmodCommands(hardened, settings.targetName || settings.name || 'path')
+      commands: chmodCommands(hardened, settings.targetName || settings.name || 'path', { objectType, originalMode })
+    };
+  }
+
+  function compareSeverity(first, second) {
+    return SEVERITY_ORDER.indexOf(first) - SEVERITY_ORDER.indexOf(second);
+  }
+
+  // GNU ls quotes unusual names on a terminal. Returns null for forms that
+  // cannot be decoded safely, such as $'...' escapes.
+  function decodeListedName(text) {
+    if (!/^['"]/.test(text)) return text;
+    if (!/^(?:'[^']*'|"[^"$`\\]*"|\\')+$/.test(text)) return null;
+    return text.replace(/'([^']*)'|"([^"]*)"|\\'/g, function unquote(token, single, double) {
+      if (single !== undefined) return single;
+      if (double !== undefined) return double;
+      return "'";
+    });
+  }
+
+  const LISTING_SIZE = '(?:\\d+,\\s*\\d+|0x[0-9a-f]+|\\d[\\d.,]*[BKMGTPE]?i?)';
+  const LISTING_CLOCK = '(?:\\d{1,2}:\\d{2}(?::\\d{2}(?:\\s+\\d{4})?)?|\\d{4})';
+  const LISTING_MONTH = '[^\\s\\d]\\S{0,11}';
+  const LISTING_DATE = '(?:' + [
+    LISTING_MONTH + '\\s+\\d{1,2}\\s+' + LISTING_CLOCK,
+    '\\d{1,2}\\.?\\s+' + LISTING_MONTH + '\\s+' + LISTING_CLOCK,
+    '\\d{4}-\\d{2}-\\d{2}(?:\\s+\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:\\s+[+-]\\d{4})?)?',
+    '\\d{2}-\\d{2}\\s+\\d{2}:\\d{2}'
+  ].join('|') + ')';
+  const LISTING_ENTRY_PATTERN = new RegExp(
+    '^\\s*(?:\\d[\\d.,]*[KMGTPE]?\\s+){0,2}([-bcdlps][-rwxsStT]{9})[@+.]?\\s+\\d+\\s+(?:.+?\\s+)?' +
+    LISTING_SIZE + '\\s+' + LISTING_DATE + ' (.+)$'
+  );
+  const LISTING_TOTAL_PATTERN = /^\S+\s+\d[\d.,]*[KMGTPE]?$/;
+  const SKIPPED_TYPE_REASONS = Object.freeze({
+    l: 'symbolic link, its own mode is not used for access',
+    b: 'block device, not audited',
+    c: 'character device, not audited',
+    p: 'named pipe, not audited',
+    s: 'socket, not audited'
+  });
+
+  function parseLsListing(text) {
+    invariant(typeof text === 'string', 'ls listing must be text');
+    invariant(text.length <= LISTING_MAX_LENGTH, 'ls listing is too long, paste fewer files at once');
+    const lines = text.split(/\r?\n/);
+    const entries = [];
+    const skipped = [];
+    const seen = new Set();
+    let folder = '';
+    let folderReadable = true;
+
+    function skip(index, reason) {
+      skipped.push({ line: index + 1, text: lines[index].trim().slice(0, 200), reason });
+    }
+
+    const matches = lines.map(function matchLine(line) {
+      return line.length <= LISTING_MAX_LINE_LENGTH ? LISTING_ENTRY_PATTERN.exec(line) : null;
+    });
+    // Skip names that could be ambiguous between literal characters and GNU ls quoting or -F markers
+    // so Bulk Audit never generates a chmod command targeting the wrong file.
+    lines.forEach(function readLine(line, index) {
+      if (line.trim() === '') return;
+      const match = matches[index];
+      if (match === null) {
+        const next = lines[index + 1];
+        if (line.endsWith(':') && next !== undefined && LISTING_TOTAL_PATTERN.test(next.trim())) {
+          const rawFolder = line.slice(0, -1);
+          if (/^(?:['"]|\$')/.test(rawFolder) || /[\u0000-\u001f\u007f]/.test(rawFolder)) {
+            folderReadable = false;
+            folder = '';
+            return;
+          }
+          folderReadable = true;
+          folder = rawFolder;
+          return;
+        }
+        if (LISTING_TOTAL_PATTERN.test(line.trim())) return;
+        skip(index, 'not an ls -l line');
+        return;
+      }
+
+      let parsed;
+      try {
+        parsed = parseLsString(match[1]);
+      } catch (error) {
+        skip(index, 'permission field is not valid');
+        return;
+      }
+      if (parsed.typeChar !== '-' && parsed.typeChar !== 'd') {
+        skip(index, SKIPPED_TYPE_REASONS[parsed.typeChar]);
+        return;
+      }
+
+      const listedName = match[2];
+      if (/^(?:['"]|\$')/.test(listedName)) {
+        skip(index, 'quoted file name is ambiguous, paste plain ls -l output or check it by hand');
+        return;
+      }
+      if (listedName === '' || /[\u0000-\u001f\u007f]/.test(listedName)) {
+        skip(index, 'file name uses escapes or control characters, check it by hand');
+        return;
+      }
+      if (!folderReadable) {
+        skip(index, 'folder name uses quoting or escapes, check it by hand');
+        return;
+      }
+      const name = parsed.objectType === 'directory' && listedName.length > 1
+        ? listedName.replace(/\/$/, '')
+        : listedName;
+      if (name === '..' || (name === '.' && (folder === '' || folder === '.'))) {
+        skip(index, 'full path is not shown, use ls -ld with the full path');
+        return;
+      }
+
+      let path = name;
+      if (name === '.') path = folder;
+      else if (folder !== '' && !name.startsWith('/')) path = folder.replace(/\/$/, '') + '/' + name;
+      // ls -laR lists a folder in its parent and again as '.' in its own section.
+      const key = match[1] + path.replace(/^(?:\.\/)+/, '');
+      if (seen.has(key)) return;
+      seen.add(key);
+      entries.push({
+        line: index + 1,
+        name,
+        path,
+        objectType: parsed.objectType,
+        mode: parsed.mode,
+        octal: formatOctal(parsed.mode),
+        ls: match[1]
+      });
+    });
+    return { entries, skipped };
+  }
+
+  // Ranked by worst severity, then number of findings, then pasted order.
+  // Directory read or execute traps are usability notes, not exposure, so they
+  // are left out here and the fix never adds execute bits.
+  function auditLsListing(text) {
+    const listing = parseLsListing(text);
+    const risks = [];
+    for (const entry of listing.entries) {
+      const findings = analyzeSecurity(entry.mode, { objectType: entry.objectType, targetName: entry.path })
+        .filter(function isExposure(finding) { return !/^directory-/.test(finding.id); })
+        .sort(function worstFirst(first, second) { return compareSeverity(first.severity, second.severity); });
+      if (findings.length === 0) continue;
+      const plan = hardeningPlan(entry.mode, {
+        objectType: entry.objectType,
+        targetName: entry.path,
+        repairTraversal: false
+      });
+      risks.push(Object.assign({}, entry, {
+        severity: findings[0].severity,
+        findings,
+        fixedOctal: plan.hardenedOctal,
+        command: plan.commands.octal
+      }));
+    }
+    risks.sort(function rank(first, second) {
+      return compareSeverity(first.severity, second.severity) ||
+        second.findings.length - first.findings.length ||
+        first.line - second.line;
+    });
+    risks.forEach(function number(risk, index) { risk.rank = index + 1; });
+    return {
+      checkedCount: listing.entries.length,
+      riskyCount: risks.length,
+      safeCount: listing.entries.length - risks.length,
+      risks,
+      skipped: listing.skipped
     };
   }
 
@@ -824,7 +1053,7 @@
     const umask = parseUmask(settings.umask === undefined ? 0 : settings.umask);
     const targetName = normalizeTargetName(settings.targetName || 'path');
     const creation = umaskCreation(umask);
-    const commands = chmodCommands(mode, targetName);
+    const commands = chmodCommands(mode, targetName, { objectType });
     const findings = analyzeSecurity(mode, { objectType, targetName });
     const lines = [
       '# ChmodMap permissions brief',
@@ -884,7 +1113,7 @@
       umask: 0o022,
       targetName: 'id_ed25519',
       compareMode: 0o600,
-      summary: '0644 is rejected because the key must stay owner-only at 0600.'
+      summary: '0644 is rejected because only the owner may have access. 0600 and 0400 both work.'
     }),
     Object.freeze({
       id: 'shared-tmp-sticky',
@@ -1030,7 +1259,7 @@
       access: accessMatrix(mode, options),
       findings,
       hardening: hardeningPlan(mode, options),
-      commands: chmodCommands(mode, targetName)
+      commands: chmodCommands(mode, targetName, { objectType })
     };
   }
 
@@ -1068,6 +1297,8 @@
     accessMatrix,
     analyzeSecurity,
     hardeningPlan,
+    parseLsListing,
+    auditLsListing,
     csvEscape,
     generateCsvReport,
     generateMarkdownBrief,

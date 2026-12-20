@@ -972,6 +972,76 @@ tbody tr + tr {
   text-align: center;
 }
 
+.audit-actions {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.audit-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 0.75rem;
+}
+
+.audit-summary {
+  margin: 0;
+  color: var(--text-strong);
+  font-weight: 760;
+}
+
+.audit-risk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-risk {
+  min-width: 0;
+}
+
+.audit-risk h3,
+.audit-mode {
+  overflow-wrap: anywhere;
+  font-family: var(--font-code);
+}
+
+.audit-reasons {
+  margin: 0.45rem 0 0.65rem;
+  padding-inline-start: 1.1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.audit-reasons strong {
+  color: var(--text-strong);
+}
+
+.audit-command {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.audit-skipped {
+  margin-block-start: 0.75rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.audit-skipped summary {
+  cursor: pointer;
+}
+
+.audit-skipped li {
+  overflow-wrap: anywhere;
+}
+
+#auditPanel [hidden] {
+  display: none;
+}
+
 .export-grid {
   display: grid;
   grid-template-columns: minmax(180px, 0.7fr) minmax(0, 1.3fr);
@@ -1164,6 +1234,14 @@ tbody tr + tr {
     width: min(100% - 1rem, 1440px);
   }
 
+  .quick-nav {
+    gap: 0.15rem;
+  }
+
+  .quick-nav a {
+    padding-inline: 0.5rem;
+  }
+
   .brand-mark {
     width: 2.25rem;
     height: 2.25rem;
@@ -1182,8 +1260,14 @@ tbody tr + tr {
     grid-template-columns: 1fr;
   }
 
-  .input-action-row {
-    grid-template-columns: 1fr;
+  .input-action-row,
+  .audit-command,
+  .audit-risk-list .finding-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .audit-risk-list .severity-token {
+    justify-self: start;
   }
 
   .bit-table {

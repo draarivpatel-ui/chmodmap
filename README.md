@@ -1,10 +1,12 @@
 # ChmodMap
 
-ChmodMap is a standalone, offline-first POSIX file-permission workbench for Syntax Hacks 2026. It simulates chmod modes, special bits, symbolic clauses, umask creation, effective access, and security risk findings without a build step or network dependency.
+ChmodMap is a standalone, offline-first POSIX file-permission workbench for Syntax Hacks 2026. It simulates chmod modes, special bits, symbolic clauses, umask creation, and effective access, and it checks modes for a short list of known risks. There is no build step.
+
+Live demo at https://aariv.xyz/chmodmap/
 
 ## Run
 
-Open `index.html` directly in a browser, or serve the folder with any local static server. The application has no runtime dependency on a server. Service-worker caching is enabled automatically only when the page is served over a service-worker-capable local HTTP origin.
+Open `index.html` directly in a browser, or serve the folder with any local static server. The application has no runtime dependency on a server. Service-worker caching is enabled automatically when the page is served over a service-worker-capable local HTTP or HTTPS origin.
 
 ## Test
 
@@ -20,20 +22,44 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - Exact 12-bit modes from `0000` through `7777`, including SUID, SGID, and the sticky bit.
 - `ls -l` symbolic output with lowercase and uppercase `s` and `t` execute interactions.
 - Symbolic chmod clauses using `u`, `g`, `o`, `a`, `+`, `-`, `=`, `r`, `w`, `x`, conditional `X`, `s`, and `t`.
-- Conditional `X` evaluated against the original unmodified mode, matching POSIX chmod semantics.
+- Conditional `X` evaluated against the original unmodified mode.
 - POSIX empty-who umask filtering for symbolic clauses.
 - Creation modes `0o666 & ~umask` for files and `0o777 & ~umask` for directories.
 - Effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules.
-- Security findings for world-writable targets, `0777`, writable SUID or SGID targets, SSH permission expectations, and directory read or execute traps.
 - CSV, Markdown, and validated JSON workspace exports.
+
+## Security checks
+
+These are all the checks that ship.
+
+| Check | Severity | Suggested change |
+| --- | --- | --- |
+| Mode `0777` on a file or directory without sticky protection | critical | Remove group and other write |
+| SUID or SGID file that group or other can write | critical | Remove group and other write |
+| Other-write on a file, or on a directory without the sticky bit | high | Remove other-write |
+| World-writable directory named `tmp` or `temp`, or `/dev/shm`, without the sticky bit | high | Add the sticky bit, so `0777` becomes `1777` |
+| SSH private key with any group or other access | high | Remove that access, so `0600` and `0400` are both safe |
+| `.ssh` directory with group or other access | high if they can write, otherwise warning | Remove that access |
+| Directory with read but no execute, per class | warning | Add execute |
+| Directory with execute but no read, per class | info | None |
+
+A temp directory gets the temp check in place of the two general world-writable checks. SSH keys are recognized only by the standard names, such as `id_rsa` and `id_ed25519`. The tool sees names and modes only, so it cannot judge owners, ACLs, file contents, or parent directories.
+
+## Bulk audit
+
+Paste the output of `ls -l`, `ls -la`, or `ls -lR` to get the risky files ranked by worst severity, then by number of findings, then by pasted order. Each one shows its reasons and a chmod command to copy. The two directory read and execute checks are left out of this list because they are access problems, not exposure.
+
+Only regular files and directories are audited. Links, devices, pipes, sockets, quoted listings, and lines that cannot be read safely are listed as not audited. Enter the directory you intend to audit before running `ls -l` (or use `ls -lR` / full paths) so relative commands target the right files. Read each command before you run it.
 
 ## Deterministic modeling choices
 
-POSIX intentionally leaves a few combinations platform-dependent, especially special-bit interactions with explicit `u`, `g`, or `o` symbolic selectors. ChmodMap uses the common GNU and POSIX-compatible interpretation: `s` affects SUID or SGID only when the selector contains or implies `u` or `g`, sticky `t` applies through `a`, an omitted selector, or `o`, and assignment first clears the affected class bits before applying the operation. Permission-copy letters such as `u`, `g`, and `o` in the permissions field are outside the contest grammar and are rejected rather than guessed.
+POSIX intentionally leaves a few combinations platform-dependent, especially special-bit interactions with explicit `u`, `g`, or `o` symbolic selectors. ChmodMap picks one interpretation: `s` affects SUID or SGID only when the selector contains or implies `u` or `g`, sticky `t` applies through `a`, an omitted selector, or `o`, and assignment first clears the affected class bits before applying the operation. Permission-copy letters such as `u`, `g`, and `o` in the permissions field are not supported and are rejected rather than guessed.
+
+On directories, GNU chmod keeps existing SUID and SGID bits when given a mode such as `0755` or `u=rwx`. The simulator shows the exact mode you typed instead. The commands it generates for directories clear those bits explicitly, with a five-digit mode such as `00755` or with `u-s` and `g-s`.
 
 ## Offline and privacy posture
 
-The app runs entirely on local files. It does not load external fonts, images, scripts, analytics, or CDN assets, and it makes no runtime network requests. Workspace autosave stays in browser `localStorage` on the same machine.
+The app runs entirely on local files. It does not load external fonts, images, scripts, analytics, or CDN assets. When it is served over HTTP, the browser and the service worker fetch only the app's own files. Workspace autosave stays in browser `localStorage` on the same machine. Pasted `ls` output is not saved or sent anywhere.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.
 

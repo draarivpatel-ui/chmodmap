@@ -1,7 +1,8 @@
 (function runChmodMapServiceWorker() {
   'use strict';
 
-  const CACHE_NAME = 'chmodmap-v1';
+  const CACHE_PREFIX = 'chmodmap-';
+  const CACHE_NAME = CACHE_PREFIX + 'v2';
   const ASSETS = [
     './',
     './index.html',
@@ -26,7 +27,7 @@
     event.waitUntil(
       caches.keys().then(function removeOldCaches(keys) {
         return Promise.all(keys.map(function removeKey(key) {
-          if (key !== CACHE_NAME) return caches.delete(key);
+          if (key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME) return caches.delete(key);
           return Promise.resolve(false);
         }));
       }).then(function claimClients() {
@@ -41,19 +42,18 @@
     if (requestUrl.origin !== self.location.origin) return;
 
     event.respondWith(
-      caches.match(event.request).then(function cachedResponse(cached) {
-        const networkFetch = fetch(event.request).then(function updateCache(response) {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then(function writeCache(cache) {
-              cache.put(event.request, copy);
-            });
-          }
-          return response;
-        }).catch(function networkFailed() {
-          return cached;
+      caches.open(CACHE_NAME).then(function openActiveCache(cache) {
+        return cache.match(event.request).then(function cachedResponse(cached) {
+          const networkFetch = fetch(event.request).then(function updateCache(response) {
+            if (response && response.ok) {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          }).catch(function networkFailed() {
+            return cached;
+          });
+          return cached || networkFetch;
         });
-        return cached || networkFetch;
       })
     );
   });

@@ -455,6 +455,190 @@ test('one-click hardening produces exact minimal target modes', () => {
   equal(trappedDir.hardenedMode, 0o755);
 });
 
+test('SSH private keys are judged by group and other access and never loosened', () => {
+  const key = { objectType: 'file', targetName: 'id_ed25519' };
+  for (const mode of [0o400, 0o600]) {
+    deepEqual(findingIds(mode, key), []);
+    const plan = engine.hardeningPlan(mode, key);
+    equal(plan.changed, false);
+    equal(plan.hardenedMode, mode);
+  }
+  equal(engine.hardeningPlan(0o444, key).hardenedMode, 0o400);
+  equal(engine.hardeningPlan(0o640, key).hardenedMode, 0o600);
+  ok(findingIds(0o440, key).includes('ssh-private-key-mode'));
+
+  const dir = { objectType: 'directory', targetName: '/home/alice/.ssh' };
+  deepEqual(findingIds(0o500, dir), []);
+  equal(engine.hardeningPlan(0o500, dir).changed, false);
+  equal(engine.analyzeSecurity(0o755, dir)[0].severity, 'warning');
+  equal(engine.analyzeSecurity(0o775, dir)[0].severity, 'high');
+});
+
+test('world-writable temp directories get the sticky bit instead of losing shared writes', () => {
+  for (const targetName of ['/tmp', '/tmp/', '/var/tmp', 'tmp', '/dev/shm']) {
+    const options = { objectType: 'directory', targetName };
+    const findings = engine.analyzeSecurity(0o777, options);
+    deepEqual(findings.map((finding) => finding.id), ['temp-dir-missing-sticky'], targetName);
+    equal(findings[0].severity, 'high');
+    match(findings[0].remediation, /1777/);
+    const plan = engine.hardeningPlan(0o777, options);
+    equal(plan.hardenedMode, 0o1777, targetName);
+    ok(plan.commands.octal.startsWith('chmod 1777 '), plan.commands.octal);
+    deepEqual(findingIds(0o1777, options), []);
+    equal(engine.hardeningPlan(0o1777, options).changed, false);
+  }
+  equal(engine.hardeningPlan(0o2777, { objectType: 'directory', targetName: '/tmp' }).hardenedMode, 0o3777);
+  equal(engine.hardeningPlan(0o777, { objectType: 'directory', targetName: 'uploads' }).hardenedMode, 0o755);
+  equal(engine.hardeningPlan(0o777, { objectType: 'file', targetName: 'tmp' }).hardenedMode, 0o755);
+});
+
+test('a setgid shared directory is not reported as a writable privileged binary', () => {
+  const options = { objectType: 'directory', targetName: 'team' };
+  deepEqual(findingIds(0o2775, options), []);
+  equal(engine.hardeningPlan(0o2775, options).changed, false);
+  ok(findingIds(0o2775, { objectType: 'file', targetName: 'team' }).includes('special-bit-writable'));
+});
+
+test('directory commands clear SUID and SGID explicitly for GNU chmod', () => {
+  const dir = { objectType: 'directory' };
+  const plain = engine.chmodCommands(0o755, 'shared', dir);
+  equal(plain.octal, 'chmod 00755 shared');
+  match(plain.symbolic, /,u-s,g-s shared$/);
+  equal(engine.chmodCommands(0o2755, 'shared', dir).octal, 'chmod 02755 shared');
+  equal(engine.chmodCommands(0o6755, 'shared', dir).octal, 'chmod 6755 shared');
+  equal(engine.chmodCommands(0o755, 'shared', { ...dir, originalMode: 0o777 }).octal, 'chmod 0755 shared');
+  equal(engine.chmodCommands(0o755, 'shared', { objectType: 'file' }).octal, 'chmod 0755 shared');
+  equal(engine.hardeningPlan(0o2755, { ...dir, targetName: '.ssh' }).commands.octal, 'chmod 00700 .ssh');
+  equal(engine.simulate({ mode: 0o755, ...dir, targetName: 'shared' }).commands.octal, 'chmod 00755 shared');
+  match(engine.generateMarkdownBrief({ mode: 0o755, ...dir, targetName: 'shared' }), /chmod 00755 shared/);
+  equal(engine.chmodCommands(0o600, '-R').octal, 'chmod 0600 ./-R');
+});
+
+test('hardening is stable and leaves no high or critical finding for every mode', () => {
+  const targets = [['file', 'a.txt'], ['file', 'id_rsa'], ['directory', 'src'], ['directory', '/tmp'], ['directory', '.ssh']];
+  const failures = [];
+  for (const [objectType, targetName] of targets) {
+    const options = { objectType, targetName, repairTraversal: false };
+    for (let mode = 0; mode <= 0o7777; mode += 1) {
+      const { hardenedMode } = engine.hardeningPlan(mode, options);
+      const added = hardenedMode & ~mode;
+      const severe = engine.analyzeSecurity(hardenedMode, options).some((finding) => /critical|high/.test(finding.severity));
+      if (severe || engine.hardeningPlan(hardenedMode, options).changed || (added !== 0 && !(targetName === '/tmp' && added === 0o1000))) {
+        failures.push(`${targetName} ${mode.toString(8)}`);
+      }
+    }
+  }
+  deepEqual(failures, []);
+});
+
+test('bulk audit ranks a multi-line ls -l paste with reasons and fix commands', () => {
+  const listing = [
+    'total 72',
+    'drwxr-xr-x  5 alice staff  160 Dec 10 09:14 public',
+    '-rw-rw-rw-  1 alice staff  930 Dec 10 09:14 team notes.txt',
+    'drwxrwxrwx  2 alice staff   64 Dec 10 09:14 tmp',
+    '-rw-r--r--  1 alice staff  411 Dec 10 09:14 id_ed25519',
+    '-r--------  1 alice staff  411 Dec 10 09:14 id_rsa',
+    '-rwxrwxrwx  1 alice staff 2048 Dec 10 09:14 deploy.sh',
+    '-rwsrwxr-x  1 root  staff 8432 Dec 10 09:14 helper',
+    '-rwsrwxrwx  1 root  staff 8432 Dec 10 09:14 worst',
+    'drwx------  2 alice staff   64 Dec 10 09:14 .ssh',
+    'drwxr-xr--  2 alice staff   64 Dec 10 09:14 listing-trap',
+    'lrwxrwxrwx  1 alice staff    6 Dec 10 09:14 latest -> public',
+    'crw-rw-rw-  1 root  wheel 3, 2 Dec 10 09:14 null',
+    'hello world'
+  ].join('\r\n');
+  const audit = engine.auditLsListing(listing);
+  deepEqual(audit.risks.map((risk) => [risk.rank, risk.severity, risk.command]), [
+    [1, 'critical', 'chmod 4755 worst'],
+    [2, 'critical', 'chmod 0755 deploy.sh'],
+    [3, 'critical', 'chmod 4755 helper'],
+    [4, 'high', "chmod 0664 'team notes.txt'"],
+    [5, 'high', 'chmod 1777 tmp'],
+    [6, 'high', 'chmod 0600 id_ed25519']
+  ]);
+  equal(audit.risks[0].findings.length, 3);
+  ok(audit.risks.every((risk) => risk.findings.every((finding) => finding.detail.length > 20)));
+  equal(audit.checkedCount, 10);
+  equal(audit.safeCount, 4);
+  deepEqual(audit.skipped.map((item) => item.line), [12, 13, 14]);
+});
+
+test('ls -l parser handles common formats, folders, and skips ambiguous quoting', () => {
+  const only = (line) => engine.parseLsListing(line).entries[0];
+  const formats = [
+    '-rw-r--r--@ 1 alice staff 12 Jan  1  2025 a b.txt',
+    '-rw-r--r--. 1 alice domain users 4.0K 2025-01-01 10:00 a b.txt',
+    '-rw-r--r--+ 1 1000 1000 12 2025-01-01 10:00:00.000000000 +0000 a b.txt',
+    '-rw-r--r-- 1 alice staff 12 Jan  1 10:00:00 2025 a b.txt',
+    '-rw-r--r-- 1 alice staff 12 1 Jan 10:00 a b.txt',
+    '-rw-r--r-- 1 12 Jan  1 10:00 a b.txt',
+    '  131 8 -rw-r--r-- 1 alice staff 12 Jan  1 10:00 a b.txt'
+  ];
+  for (const line of formats) {
+    equal(only(line)?.path, 'a b.txt', line);
+    equal(only(line)?.mode, 0o644, line);
+  }
+
+  // Ambiguous quoted names are skipped instead of guessing, and literal * is preserved.
+  equal(engine.parseLsListing("-rw-r--r-- 1 alice staff 12 Jan  1 10:00 'a b.txt'").skipped.length, 1);
+  equal(engine.auditLsListing('-rwxrwxrwx 1 root root 10 Jan  1 10:00 release*').risks[0].command, "chmod 0755 'release*'");
+  equal(engine.auditLsListing('drwxrwxrwx 2 root root 40 Jan  1 10:00 /dev//shm').risks[0].command, 'chmod 1777 /dev//shm');
+
+  const recursive = engine.parseLsListing([
+    '/:', 'total 8', 'drwxrwxrwx 9 root root 4096 Jan  1 10:00 tmp/', '',
+    '/srv/my app:', 'total 4', 'drwxrwxrwx 2 root root 4096 Jan  1 10:00 .',
+    'drwxr-xr-x 2 root root 4096 Jan  1 10:00 ..',
+    '-rwxrwxrwx 1 root root 10 Jan  1 10:00 run.sh'
+  ].join('\n'));
+  deepEqual(recursive.entries.map((entry) => entry.path), ['/tmp', '/srv/my app', '/srv/my app/run.sh']);
+  equal(recursive.skipped.length, 1);
+  equal(engine.auditLsListing('drwxrwxrwx 9 root root 4096 Jan  1 10:00 .').risks.length, 0);
+  equal(engine.auditLsListing('drwxrwxrwx 9 root root 4096 Jan  1 10:00 .').skipped.length, 1);
+  const deepKey = `/srv/${'folder/'.repeat(60)}id_rsa`;
+  equal(engine.auditLsListing(`-rw-r--r-- 1 a b 1 Jan  1 10:00 ${deepKey}`).risks[0].command, `chmod 0600 ${deepKey}`);
+});
+
+test('recursive listings count each folder once', () => {
+  const row = (perms, name) => `${perms} 2 a b 64 Jan  1 10:00 ${name}`;
+  const inside = ['total 0', row('drwxrwxrwx', '.'), row('drwxr-xr-x', '..'), row('-rw-r--r--', 'f')];
+  const gnu = ['/x:', 'total 0', row('drwxr-xr-x', '.'), row('drwxrwxrwx', 'sub'), '', '/x/sub:', ...inside];
+  const mac = ['total 0', row('drwxr-xr-x', '.'), row('drwxrwxrwx', 'sub'), '', './sub:', ...inside];
+  for (const [lines, checked] of [[gnu, 3], [mac, 2]]) {
+    const audit = engine.auditLsListing(lines.join('\n'));
+    equal(audit.risks.length, 1);
+    equal(audit.checkedCount, checked);
+  }
+});
+
+test('bulk audit quotes hostile names and never adds execute bits or throws on junk', () => {
+  const command = (name, perms = '-rw-rw-rw-') => engine.auditLsListing(`${perms} 1 a b 1 Jan  1 10:00 ${name}`).risks[0]?.command;
+  equal(command('$(touch x)'), "chmod 0664 '$(touch x)'");
+  equal(command('a; b'), "chmod 0664 'a; b'");
+  equal(command("it's"), "chmod 0664 'it'\\''s'");
+  equal(command('-R'), 'chmod 0664 ./-R');
+  equal(command('odd', 'drwxr--rw-'), 'chmod 0744 odd');
+  equal(command("'a'$'\\n''b'"), undefined);
+  equal(command('a\u001b[2Jb'), undefined);
+  for (const junk of ['', '\n\n', 'total 0', '-rwxrwxrwx', '-rwxrwxrws 1 a b 1 Jan  1 10:00 f', ':', 'x:\ntotal 3']) {
+    equal(engine.auditLsListing(junk).riskyCount, 0, junk);
+  }
+  throws(() => engine.auditLsListing(null));
+  throws(() => engine.auditLsListing('x'.repeat(500001)));
+});
+
+test('bulk audit panel is wired, escaped, and kept out of saved workspaces', () => {
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('src/app.js');
+  const ids = new Set(Array.from(html.matchAll(/ id="([^"]+)"/g), (found) => found[1]));
+  for (const [, id] of app.matchAll(/byId\('([^']+)'\)/g)) ok(ids.has(id), `${id} missing from index.html`);
+  ok(app.includes('engine.auditLsListing(text)'));
+  ok(app.includes('escapeHtml(risk.path)'));
+  ok(app.includes('escapeHtml(risk.command)'));
+  ok(app.includes('escapeHtml(item.text)'));
+  equal(Object.keys(engine.exportWorkspace({})).some((key) => /audit|listing/i.test(key)), false);
+});
+
 test('all six starter presets match the specified security scenarios', () => {
   equal(engine.STARTER_PRESETS.length, 6);
   const expected = [
@@ -713,6 +897,7 @@ test('README carries exactly one concise AI-assistance disclosure without model 
   equal(disclosureMatches.length, 1);
   const disclosureLine = readme.split('\n').find((line) => line.includes('AI assistance'));
   ok(disclosureLine.length < 180);
+  ok(readme.includes('https://aariv.xyz/chmodmap/'));
   equal(/GPT|Claude|Gemini|Devin|SWE|Copilot/i.test(disclosureLine), false);
 });
 
@@ -729,7 +914,7 @@ test('project text avoids em dashes, en dashes, and eyebrow copy in the interfac
   ];
   for (const file of files) {
     const content = readProjectFile(file);
-    equal(/[—–]/.test(content), false, `${file} contains an em or en dash`);
+    equal(/[\u2014\u2013]/.test(content), false, `${file} contains an em or en dash`);
   }
   const html = readProjectFile('index.html');
   equal(/class="[^"]*(eyebrow|kicker|tagline)/i.test(html), false);

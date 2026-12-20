@@ -28,6 +28,7 @@
       <a href="#modePanel">Mode</a>
       <a href="#umaskPanel">umask</a>
       <a href="#accessPanel">Access</a>
+      <a href="#auditPanel">Audit</a>
       <a href="#exportPanel">Export</a>
     </nav>
     <div class="header-actions">
@@ -216,6 +217,28 @@
             <button type="button" id="hardenButton" class="button button-primary">Apply hardening</button>
           </div>
           <div id="findingsList" class="findings-list"></div>
+        </section>
+
+        <section id="auditPanel" class="panel" aria-labelledby="auditTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="auditTitle">Bulk ls -l audit</h2>
+            <div class="audit-actions">
+              <button type="button" id="auditExampleButton" class="button button-secondary">Load example</button>
+              <button type="button" id="auditClearButton" class="button button-quiet">Clear</button>
+            </div>
+          </div>
+          <textarea id="auditInput" class="code-input" rows="7" spellcheck="false" autocomplete="off" autocapitalize="off" aria-labelledby="auditTitle" placeholder="Paste ls -l output here"></textarea>
+          <div id="auditResults" hidden>
+            <div class="audit-summary-row">
+              <p id="auditSummary" class="audit-summary" role="status"></p>
+              <button type="button" id="auditCopyAllButton" class="button button-primary">Copy all fixes</button>
+            </div>
+            <ol id="auditRiskList" class="findings-list audit-risk-list"></ol>
+            <details id="auditSkipped" class="audit-skipped">
+              <summary id="auditSkippedSummary"></summary>
+              <ul id="auditSkippedList"></ul>
+            </details>
+          </div>
         </section>
 
         <section id="exportPanel" class="panel" aria-labelledby="exportTitle">
