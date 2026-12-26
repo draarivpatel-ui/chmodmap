@@ -9,8 +9,8 @@
   --text-strong: #ffffff;
   --muted: #9fc8ba;
   --subtle: #6f9a8d;
-  --line: #285148;
-  --line-strong: #3f7064;
+  --line: #4a8174;
+  --line-strong: #569184;
   --accent: #6ee7b7;
   --accent-strong: #34d399;
   --accent-ink: #052018;
@@ -45,8 +45,8 @@
   --text-strong: #07110f;
   --muted: #3c6358;
   --subtle: #456a5e;
-  --line: #b7d1c7;
-  --line-strong: #7ea898;
+  --line: #54806e;
+  --line-strong: #456750;
   --accent: #047857;
   --accent-strong: #065f46;
   --accent-ink: #e8fff6;
@@ -227,7 +227,7 @@ h3 {
   border: 1px solid transparent;
   border-radius: 999px;
   color: var(--muted);
-  padding: 0.55rem 0.75rem;
+  padding: 0.7rem 0.75rem;
   text-decoration: none;
   font-size: 0.92rem;
   font-weight: 700;

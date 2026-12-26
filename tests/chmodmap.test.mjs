@@ -1140,7 +1140,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v4'"));
+  ok(sw.includes("CACHE_PREFIX + 'v5'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));

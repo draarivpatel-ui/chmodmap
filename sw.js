@@ -2,7 +2,7 @@
   'use strict';
 
   const CACHE_PREFIX = 'chmodmap-';
-  const CACHE_NAME = CACHE_PREFIX + 'v4';
+  const CACHE_NAME = CACHE_PREFIX + 'v5';
   const ASSETS = [
     './',
     './index.html',
@@ -40,6 +40,15 @@
     if (event.request.method !== 'GET') return;
     const requestUrl = new URL(event.request.url);
     if (requestUrl.origin !== self.location.origin) return;
+
+    if (event.request.mode === 'navigate') {
+      event.respondWith(
+        fetch(event.request).catch(function navigationOffline() {
+          return caches.match('./index.html');
+        })
+      );
+      return;
+    }
 
     event.respondWith(
       caches.open(CACHE_NAME).then(function openActiveCache(cache) {

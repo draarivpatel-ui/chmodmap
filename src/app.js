@@ -285,10 +285,10 @@
 
     function renderWide() {
       const width = 760;
-      const rowHeight = 48;
+      const rowHeight = 56;
       const top = 34;
-      const bitWidth = 42;
-      const bitHeight = 32;
+      const bitWidth = 48;
+      const bitHeight = 48;
       const startX = 205;
       const gap = 12;
       const labels = [
@@ -330,11 +330,12 @@
     function renderCompact() {
       const width = 400;
       const top = 48;
-      const rowHeight = 40;
-      const bitWidth = 42;
-      const bitHeight = 31;
-      const gap = 8;
-      const startX = 78;
+      const rowHeight = 64;
+      const interactiveBitWidth = 56;
+      const passiveBitWidth = 44;
+      const bitHeight = 56;
+      const gap = 6;
+      const startX = 72;
       const series = [
         { key: 'um', label: 'um', bits: creation.umaskBinary, interactive: true },
         { key: 'inv', label: '~um', bits: creation.inverseUmaskBinary, interactive: false },
@@ -343,12 +344,21 @@
         { key: 'db', label: 'db', bits: creation.directoryBaseBinary, interactive: false },
         { key: 'dr', label: 'dr', bits: creation.directoryModeBinary, interactive: false }
       ];
+      const colWidths = series.map(function (col) {
+        return col.interactive ? interactiveBitWidth : passiveBitWidth;
+      });
+      const colXs = [];
+      let cursorX = startX;
+      colWidths.forEach(function (w) {
+        colXs.push(cursorX);
+        cursorX += w + gap;
+      });
       const height = top + 9 * rowHeight + 42;
       const parts = ['<svg viewBox="0 0 ' + width + ' ' + height + '" role="group" aria-label="Compact bitwise umask creation diagram">'];
 
       series.forEach(function renderSeriesHeading(column, columnIndex) {
-        const x = startX + columnIndex * (bitWidth + gap);
-        parts.push('<text class="umask-class-label" x="' + (x + bitWidth / 2) + '" y="22">' + escapeHtml(column.label) + '</text>');
+        const x = colXs[columnIndex];
+        parts.push('<text class="umask-class-label" x="' + (x + colWidths[columnIndex] / 2) + '" y="22">' + escapeHtml(column.label) + '</text>');
       });
 
       for (let bitIndex = 0; bitIndex < 9; bitIndex += 1) {
@@ -356,8 +366,7 @@
         const centerY = y + bitHeight / 2 + 5;
         parts.push('<text class="umask-label" x="12" y="' + centerY + '">' + escapeHtml(bitLabels[bitIndex]) + '</text>');
         series.forEach(function renderSeriesCell(column, columnIndex) {
-          const x = startX + columnIndex * (bitWidth + gap);
-          parts.push(bitCell(column, bitIndex, column.bits[bitIndex], x, y, bitWidth, bitHeight, centerY));
+          parts.push(bitCell(column, bitIndex, column.bits[bitIndex], colXs[columnIndex], y, colWidths[columnIndex], bitHeight, centerY));
         });
       }
 
