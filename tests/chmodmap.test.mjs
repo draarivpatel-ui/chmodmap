@@ -185,6 +185,57 @@ test('ls parser rejects malformed strings', () => {
   }
 });
 
+test('ls parser classifies every POSIX file type indicator accurately', () => {
+  const cases = [
+    ['-rw-r--r--', '-', 'file', 0o644],
+    ['drwxr-xr-x', 'd', 'directory', 0o755],
+    ['lrwxrwxrwx', 'l', 'symlink', 0o777],
+    ['crw-rw-rw-', 'c', 'char', 0o666],
+    ['brw-rw----', 'b', 'block', 0o660],
+    ['prw-r--r--', 'p', 'fifo', 0o644],
+    ['srwxrwxrwx', 's', 'socket', 0o777]
+  ];
+  for (const [text, typeChar, objectType, mode] of cases) {
+    const parsed = engine.parseLsString(text);
+    equal(parsed.typeChar, typeChar, text);
+    equal(parsed.objectType, objectType, text);
+    equal(parsed.mode, mode, text);
+  }
+});
+
+test('bulk listing skips non-regular and non-directory entries with exact reasons', () => {
+  const listing = [
+    'lrwxrwxrwx 1 alice staff 6 Jan  1 10:00 latest -> public',
+    'crw-rw-rw- 1 root wheel 3, 2 Jan  1 10:00 null',
+    'brw-rw---- 1 root disk 8, 1 Jan  1 10:00 sda1',
+    'prw-r--r-- 1 alice staff 0 Jan  1 10:00 pipe',
+    'srwxrwxrwx 1 alice staff 0 Jan  1 10:00 sock',
+    '-rw-rw-rw- 1 alice staff 10 Jan  1 10:00 notes.txt'
+  ].join('\n');
+  const parsed = engine.parseLsListing(listing);
+  deepEqual(parsed.entries.map((entry) => entry.path), ['notes.txt']);
+  equal(parsed.entries[0].objectType, 'file');
+  deepEqual(parsed.skipped.map((item) => item.reason), [
+    'symbolic link, its own mode is not used for access',
+    'character device, not audited',
+    'block device, not audited',
+    'named pipe, not audited',
+    'socket, not audited'
+  ]);
+  const audit = engine.auditLsListing(listing);
+  equal(audit.checkedCount, 1);
+  equal(audit.riskyCount, 1);
+  equal(audit.risks[0].command, 'chmod 0664 notes.txt');
+});
+
+test('engine source ships no dead decodeListedName helper', () => {
+  const source = readProjectFile('src/chmod_engine.js');
+  equal(source.includes('decodeListedName'), false);
+  // Quoted or escaped names stay skipped rather than decoded by guesswork.
+  equal(engine.parseLsListing("-rw-r--r-- 1 alice staff 12 Jan  1 10:00 'a b.txt'").entries.length, 0);
+  equal(engine.parseLsListing("-rw-r--r-- 1 alice staff 12 Jan  1 10:00 'a b.txt'").skipped.length, 1);
+});
+
 test('symbolic parser preserves clauses, operators, and empty-who metadata', () => {
   const parsed = engine.parseSymbolicMode('u=rwX,g+r,o-rwx');
   equal(parsed.length, 3);
@@ -1008,6 +1059,8 @@ test('project is zero dependency and contains required offline files', () => {
     'icon.svg',
     'README.md',
     'package.json',
+    'LICENSE',
+    'DEVPOST_SUBMISSION_PACK.md',
     'tests/chmodmap.test.mjs'
   ];
   for (const file of requiredFiles) {
@@ -1087,7 +1140,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v3'"));
+  ok(sw.includes("CACHE_PREFIX + 'v4'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
@@ -1120,6 +1173,47 @@ test('manifest theme color matches the dark theme-color declared by the page', (
   equal(manifest.background_color, '#07110f');
 });
 
+test('manifest icon purpose is any without a dedicated padded maskable icon', () => {
+  const manifest = JSON.parse(readProjectFile('manifest.webmanifest'));
+  equal(manifest.icons.length, 1);
+  equal(manifest.icons[0].src, 'icon.svg');
+  equal(manifest.icons[0].purpose, 'any');
+});
+
+test('MIT LICENSE matches package.json and names the 2026 author', () => {
+  const license = readProjectFile('LICENSE');
+  const packageJson = JSON.parse(readProjectFile('package.json'));
+  equal(packageJson.license, 'MIT');
+  ok(license.includes('MIT License'));
+  ok(license.includes('Copyright (c) 2026 draarivpatel-ui'));
+  ok(license.includes('Permission is hereby granted, free of charge'));
+  ok(license.includes('THE SOFTWARE IS PROVIDED "AS IS"'));
+});
+
+test('DEVPOST submission pack covers every required section honestly', () => {
+  const pack = readProjectFile('DEVPOST_SUBMISSION_PACK.md');
+  const headings = [
+    'Inspiration',
+    'What it does',
+    'How it was built',
+    'Challenges',
+    'Accomplishments',
+    'What we learned',
+    "What's next",
+    'Verification'
+  ];
+  for (const heading of headings) {
+    ok(pack.includes('## ' + heading), `missing section ${heading}`);
+  }
+  ok(pack.includes('https://aariv.xyz/chmodmap/'));
+  ok(pack.includes('npm test'));
+  ok(pack.includes('npm run check'));
+  const disclosureLines = pack.split('\n').filter((line) => line.includes('AI assistance'));
+  equal(disclosureLines.length, 1);
+  ok(disclosureLines[0].length < 180);
+  equal(/GPT|Claude|Gemini|Devin|SWE|Copilot/i.test(disclosureLines[0]), false);
+});
+
 test('README carries exactly one concise AI-assistance disclosure without model names', () => {
   const readme = readProjectFile('README.md');
   const disclosureMatches = readme.match(/AI assistance/g) || [];
@@ -1139,7 +1233,11 @@ test('project text avoids em dashes, en dashes, and eyebrow copy in the interfac
     'sw.js',
     'README.md',
     'PRODUCT.md',
-    'DESIGN.md'
+    'DESIGN.md',
+    'LICENSE',
+    'DEVPOST_SUBMISSION_PACK.md',
+    'manifest.webmanifest',
+    'tests/chmodmap.test.mjs'
   ];
   for (const file of files) {
     const content = readProjectFile(file);

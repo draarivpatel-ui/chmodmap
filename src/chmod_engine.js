@@ -216,6 +216,17 @@
       specialExecChar(CLASS_BITS.other.execute, STICKY_BIT, 't', 'T');
   }
 
+  // POSIX ls file type indicators mapped to accurate object classifications.
+  const LS_TYPE_OBJECT_TYPES = Object.freeze({
+    '-': 'file',
+    d: 'directory',
+    l: 'symlink',
+    b: 'block',
+    c: 'char',
+    p: 'fifo',
+    s: 'socket'
+  });
+
   function parseLsString(text) {
     invariant(typeof text === 'string', 'ls string must be text');
     const match = /^([-bcdlps])([r-])([w-])([xsS-])([r-])([w-])([xsS-])([r-])([w-])([xtT-])$/.exec(text);
@@ -238,7 +249,7 @@
     if (match[10] === 'T') mode |= STICKY_BIT;
     return {
       typeChar: match[1],
-      objectType: match[1] === 'd' ? 'directory' : 'file',
+      objectType: LS_TYPE_OBJECT_TYPES[match[1]],
       mode
     };
   }
@@ -820,18 +831,6 @@
 
   function compareSeverity(first, second) {
     return SEVERITY_ORDER.indexOf(first) - SEVERITY_ORDER.indexOf(second);
-  }
-
-  // GNU ls quotes unusual names on a terminal. Returns null for forms that
-  // cannot be decoded safely, such as $'...' escapes.
-  function decodeListedName(text) {
-    if (!/^['"]/.test(text)) return text;
-    if (!/^(?:'[^']*'|"[^"$`\\]*"|\\')+$/.test(text)) return null;
-    return text.replace(/'([^']*)'|"([^"]*)"|\\'/g, function unquote(token, single, double) {
-      if (single !== undefined) return single;
-      if (double !== undefined) return double;
-      return "'";
-    });
   }
 
   const LISTING_SIZE = '(?:\\d+,\\s*\\d+|0x[0-9a-f]+|\\d[\\d.,]*[BKMGTPE]?i?)';
