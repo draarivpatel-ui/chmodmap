@@ -1,6 +1,7 @@
 # ChmodMap - Devpost Submission Pack
 
 Syntax Hacks 2026 submission. Live demo: https://aariv.xyz/chmodmap/
+Repo: https://github.com/draarivpatel-ui/chmodmap
 
 ## Inspiration
 

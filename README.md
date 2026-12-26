@@ -4,6 +4,8 @@ ChmodMap is a standalone, offline-first POSIX file-permission workbench for Synt
 
 Live demo at https://aariv.xyz/chmodmap/
 
+Repo: https://github.com/draarivpatel-ui/chmodmap
+
 ## Run
 
 Open `index.html` directly in a browser, or serve the folder with any local static server. The application has no runtime dependency on a server. Service-worker caching is enabled automatically when the page is served over a service-worker-capable local HTTP or HTTPS origin.
