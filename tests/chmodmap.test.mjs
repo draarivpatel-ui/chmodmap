@@ -971,6 +971,39 @@ test('Markdown brief contains exact mode, umask, access, command, and finding se
   match(markdown, /bitwise AND-NOT, never arithmetic subtraction/);
 });
 
+test('Markdown brief neutralizes backticks and newlines in target names', () => {
+  const benign = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: 'notes.txt',
+    umask: 0o022
+  });
+  match(benign, /^- Target: `notes\.txt`$/m);
+  match(benign, /^`chmod 0644 notes\.txt`$/m);
+
+  const hostile = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: 'ev`il`\r\n- injected\n## forged',
+    umask: 0o022
+  });
+  equal(hostile.includes('\r'), false);
+  const hostileLines = hostile.split('\n');
+  const benignLines = benign.split('\n');
+  equal(hostileLines.length, benignLines.length);
+  equal(hostileLines.some((line) => line.startsWith('## forged') || line === '- injected'), false);
+  ok(hostile.includes('- Target: ``ev`il` - injected ## forged``'));
+  ok(hostile.includes("``chmod 0644 'ev`il` - injected ## forged'``"));
+
+  const leadingTick = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '`tick',
+    umask: 0o022
+  });
+  ok(leadingTick.includes('- Target: `` `tick ``'));
+});
+
 test('workspace export and restore round-trip canonical validated JSON', () => {
   const input = {
     mode: 0o4755,
@@ -1140,7 +1173,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v5'"));
+  ok(sw.includes("CACHE_PREFIX + 'v6'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
@@ -1148,6 +1181,118 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   equal(manifest.icons[0].src, 'icon.svg');
   ok(!JSON.stringify(manifest).includes('http://'));
   ok(!JSON.stringify(manifest).includes('https://'));
+});
+
+test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and synchronous waitUntil', async () => {
+  const source = readProjectFile('sw.js');
+  ok(source.includes("CACHE_PREFIX + 'v6'"));
+  equal(source.includes('caches.match('), false);
+  ok(source.includes('ignoreSearch: true'));
+
+  const listeners = {};
+  const openedCaches = [];
+  const matchCalls = [];
+  const putCalls = [];
+  const deletedKeys = [];
+  const store = new Map();
+  const indexResponse = { marker: 'index-html', ok: true };
+  let skipWaitingCalls = 0;
+  let claimCalls = 0;
+
+  function openCache(name) {
+    return {
+      addAll: () => Promise.resolve(),
+      match: (request, options) => {
+        matchCalls.push({ cache: name, request, options });
+        const key = typeof request === 'string' ? request : request.url;
+        return Promise.resolve(store.get(name + ' ' + key));
+      },
+      put: (request, response) => {
+        putCalls.push({ cache: name, request });
+        const key = typeof request === 'string' ? request : request.url;
+        store.set(name + ' ' + key, response);
+        return Promise.resolve();
+      }
+    };
+  }
+
+  const sandbox = {
+    self: {
+      addEventListener: (type, handler) => { listeners[type] = handler; },
+      skipWaiting: () => { skipWaitingCalls += 1; return Promise.resolve(); },
+      clients: { claim: () => { claimCalls += 1; return Promise.resolve(); } },
+      location: { origin: 'https://chmodmap.test' }
+    },
+    caches: {
+      open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'other-app-v1']),
+      delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
+      match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
+    },
+    fetch: (request) => {
+      if (request.mode === 'navigate') return Promise.reject(new Error('offline'));
+      return Promise.resolve({ url: request.url, ok: true, clone() { return this; } });
+    },
+    URL,
+    Promise
+  };
+  vm.runInNewContext(source, sandbox, { filename: 'sw.js' });
+  ok(listeners.install);
+  ok(listeners.activate);
+  ok(listeners.fetch);
+
+  const installWaits = [];
+  listeners.install({ waitUntil: (promise) => installWaits.push(promise) });
+  equal(installWaits.length, 1);
+  await installWaits[0];
+  equal(skipWaitingCalls, 1);
+
+  const activateWaits = [];
+  listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
+  equal(activateWaits.length, 1);
+  await activateWaits[0];
+  deepEqual(deletedKeys, ['chmodmap-v5']);
+  equal(claimCalls, 1);
+
+  store.set('chmodmap-v6 ./index.html', indexResponse);
+
+  const waitUntilCalls = [];
+  const respondWithCalls = [];
+  listeners.fetch({
+    request: { method: 'GET', url: 'https://chmodmap.test/styles.css', mode: 'no-cors' },
+    waitUntil: (promise) => waitUntilCalls.push(promise),
+    respondWith: (promise) => respondWithCalls.push(promise)
+  });
+  equal(waitUntilCalls.length, 1);
+  equal(respondWithCalls.length, 1);
+  const assetResponse = await respondWithCalls[0];
+  equal(assetResponse.url, 'https://chmodmap.test/styles.css');
+  await waitUntilCalls[0];
+  equal(putCalls.length, 1);
+  equal(putCalls[0].cache, 'chmodmap-v6');
+
+  const navWaits = [];
+  const navRespondWith = [];
+  listeners.fetch({
+    request: { method: 'GET', url: 'https://chmodmap.test/', mode: 'navigate' },
+    waitUntil: (promise) => navWaits.push(promise),
+    respondWith: (promise) => navRespondWith.push(promise)
+  });
+  equal(navRespondWith.length, 1);
+  const navResponse = await navRespondWith[0];
+  equal(navResponse, indexResponse);
+
+  equal(matchCalls.length, 2);
+  const assetMatch = matchCalls[0];
+  equal(assetMatch.cache, 'chmodmap-v6');
+  equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
+  equal(assetMatch.options.ignoreSearch, true);
+  equal(Object.keys(assetMatch.options).length, 1);
+  const navMatch = matchCalls[1];
+  equal(navMatch.cache, 'chmodmap-v6');
+  equal(navMatch.request, './index.html');
+  equal(navMatch.options.ignoreSearch, true);
+  ok(openedCaches.every((name) => name === 'chmodmap-v6'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {

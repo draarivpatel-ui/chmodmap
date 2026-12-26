@@ -1051,6 +1051,23 @@
     return String(text).replace(/\|/g, '\\|');
   }
 
+  // Inline code span fence that survives hostile target names: newlines are
+  // flattened to spaces and the fence widens past any backtick run in the
+  // content, so a name can never break out of the span or inject Markdown.
+  // Names without backticks or newlines render byte-identical to raw insertion.
+  function markdownInlineCode(text) {
+    const flattened = String(text).replace(/[\r\n]+/g, ' ');
+    const runs = flattened.match(/`+/g);
+    const longest = runs ? runs.reduce(function longestRun(max, run) {
+      return Math.max(max, run.length);
+    }, 0) : 0;
+    const fence = '`'.repeat(longest + 1);
+    const padded = longest > 0 && (/^[` ]/.test(flattened) || /[` ]$/.test(flattened))
+      ? ' ' + flattened + ' '
+      : flattened;
+    return fence + padded + fence;
+  }
+
   function generateMarkdownBrief(input) {
     const settings = input || {};
     const mode = parseOctalMode(settings.mode === undefined ? 0o644 : settings.mode, 'mode');
@@ -1065,7 +1082,7 @@
       '',
       '## Mode',
       '',
-      '- Target: `' + targetName + '`',
+      '- Target: ' + markdownInlineCode(targetName),
       '- Object type: `' + objectType + '`',
       '- Octal: `' + formatOctal(mode) + '`',
       '- Binary: `' + modeToBinary(mode) + '`',
@@ -1074,9 +1091,9 @@
       '',
       '## Copy-ready commands',
       '',
-      '`' + commands.octal + '`',
+      markdownInlineCode(commands.octal),
       '',
-      '`' + commands.symbolic + '`',
+      markdownInlineCode(commands.symbolic),
       '',
       '## umask creation math',
       '',

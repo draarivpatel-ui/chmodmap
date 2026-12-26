@@ -2,7 +2,7 @@
   'use strict';
 
   const CACHE_PREFIX = 'chmodmap-';
-  const CACHE_NAME = CACHE_PREFIX + 'v5';
+  const CACHE_NAME = CACHE_PREFIX + 'v6';
   const ASSETS = [
     './',
     './index.html',
@@ -44,24 +44,34 @@
     if (event.request.mode === 'navigate') {
       event.respondWith(
         fetch(event.request).catch(function navigationOffline() {
-          return caches.match('./index.html');
+          return caches.open(CACHE_NAME).then(function openActiveCache(cache) {
+            return cache.match('./index.html', { ignoreSearch: true });
+          });
         })
       );
       return;
     }
 
+    const networkUpdate = fetch(event.request).then(function updateCache(response) {
+      if (!response || !response.ok) return response;
+      return caches.open(CACHE_NAME).then(function openActiveCache(cache) {
+        return cache.put(event.request, response.clone()).then(function cacheStored() {
+          return response;
+        });
+      });
+    });
+
+    event.waitUntil(networkUpdate.catch(function ignoreUpdateFailure() {
+      return undefined;
+    }));
+
     event.respondWith(
       caches.open(CACHE_NAME).then(function openActiveCache(cache) {
-        return cache.match(event.request).then(function cachedResponse(cached) {
-          const networkFetch = fetch(event.request).then(function updateCache(response) {
-            if (response && response.ok) {
-              cache.put(event.request, response.clone());
-            }
-            return response;
-          }).catch(function networkFailed() {
+        return cache.match(event.request, { ignoreSearch: true }).then(function cachedResponse(cached) {
+          if (cached) return cached;
+          return networkUpdate.catch(function networkFailed() {
             return cached;
           });
-          return cached || networkFetch;
         });
       })
     );

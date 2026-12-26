@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 62 tests with 18369 assertions, all passing. `npm run check` validates syntax for all four JavaScript files.
+The suite runs 64 tests with 18404 assertions, all passing. `npm run check` validates syntax for all four JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -72,4 +72,4 @@ AI assistance was used to draft and verify portions of this project, with the fi
 - `src/chmod_engine.js` contains the deterministic POSIX calculation engine.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v6`), with all cache reads scoped to that cache.
