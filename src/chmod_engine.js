@@ -1375,6 +1375,277 @@
     };
   }
 
+  // Parses a chmod command string into either an octal mode or symbolic clauses.
+  // Accepts: "0755", "u+s,g+w,o-rwx", "chmod 0755 file", "chmod u+x file".
+  // Returns { kind: 'octal'|'symbolic', mode?, symbolic?, target? } or throws.
+  function parseChmodCommand(input) {
+    invariant(typeof input === 'string', 'chmod command must be a string');
+    invariant(input.length <= 500, 'chmod command is too long');
+
+    // Reject shell metacharacters, control characters, and Unicode format/separator
+    // characters on the RAW input before any trimming occurs.
+    invariant(!/[;&|`$<>\\\n\r\x00-\x1f\x7f\u2028\u2029\ufeff\uffff]/.test(input), 'chmod command contains forbidden characters');
+
+    const text = input.trim();
+    invariant(text.length > 0, 'chmod command must not be empty');
+
+    // Strip optional "chmod" prefix and trailing target
+    let body = text;
+    const chmodPrefix = /^chmod\s+/.exec(body);
+    if (chmodPrefix) {
+      body = body.slice(chmodPrefix[0].length);
+    }
+
+    // Split off target: everything after the first space that is not part of the mode
+    const firstSpace = body.indexOf(' ');
+    let modePart = body;
+    let target = '';
+    if (firstSpace !== -1) {
+      modePart = body.slice(0, firstSpace);
+      target = body.slice(firstSpace + 1).trim();
+      // Target must not contain additional spaces (would indicate injected commands)
+      invariant(!/\s/.test(target), 'chmod target contains unexpected whitespace');
+    }
+
+    // Try octal first
+    if (/^[0-7]{1,4}$/.test(modePart)) {
+      return {
+        kind: 'octal',
+        mode: parseInt(modePart, 8),
+        octal: modePart.padStart(4, '0'),
+        target
+      };
+    }
+
+    // Otherwise treat as symbolic
+    const clauses = parseSymbolicMode(modePart);
+    return {
+      kind: 'symbolic',
+      symbolic: modePart,
+      clauses,
+      target
+    };
+  }
+
+  // Computes clause-by-clause diff showing exactly which bits change at each step.
+  function computeClauseDiff(beforeModeInput, chmodInput, options) {
+    const beforeMode = validateModeInteger(beforeModeInput);
+    const settings = options || {};
+    const objectType = normalizeObjectType(settings.objectType || settings.type || 'file');
+    const umask = parseUmask(settings.umask === undefined ? 0 : settings.umask);
+
+    const parsed = typeof chmodInput === 'string' ? parseChmodCommand(chmodInput) : chmodInput;
+    let current = beforeMode;
+    const steps = [];
+
+    if (parsed.kind === 'octal') {
+      const afterMode = parsed.mode;
+      steps.push(Object.freeze({
+        clause: parsed.octal,
+        beforeMode: current,
+        afterMode,
+        beforeOctal: formatOctal(current),
+        afterOctal: formatOctal(afterMode),
+        addedBits: afterMode & ~current,
+        removedBits: current & ~afterMode,
+        changed: afterMode !== current
+      }));
+      current = afterMode;
+    } else {
+      const clauses = parsed.clauses;
+      const conditionalXActive = objectType === 'directory' || (beforeMode & ALL_EXECUTE_BITS) !== 0;
+
+      for (const clause of clauses) {
+        for (const operation of clause.operations) {
+          const stepBefore = current;
+          const masks = permissionMaskForOperation(clause, operation, conditionalXActive);
+          let mask = masks.permissionMask | masks.specialMask;
+          if (clause.impliedWho) {
+            const filteredPermissionMask = masks.permissionMask & ~umask;
+            mask = filteredPermissionMask | masks.specialMask;
+          }
+
+          if (operation.operator === '+') {
+            current |= mask;
+          } else if (operation.operator === '-') {
+            current &= ~mask;
+          } else {
+            const clearMask = clearMaskForAssignment(clause, operation);
+            current &= ~clearMask;
+            current |= mask;
+          }
+          current &= MODE_MAX;
+
+          const opText = clause.who + operation.operator + operation.permissions;
+          steps.push(Object.freeze({
+            clause: opText,
+            beforeMode: stepBefore,
+            afterMode: current,
+            beforeOctal: formatOctal(stepBefore),
+            afterOctal: formatOctal(current),
+            addedBits: current & ~stepBefore,
+            removedBits: stepBefore & ~current,
+            changed: current !== stepBefore
+          }));
+        }
+      }
+    }
+
+    const afterMode = current;
+    return Object.freeze({
+      beforeMode,
+      afterMode,
+      beforeOctal: formatOctal(beforeMode),
+      afterOctal: formatOctal(afterMode),
+      beforeLs: modeToLsString(beforeMode, objectType),
+      afterLs: modeToLsString(afterMode, objectType),
+      beforeBinary: modeToBinary(beforeMode),
+      afterBinary: modeToBinary(afterMode),
+      addedBits: afterMode & ~beforeMode,
+      removedBits: beforeMode & ~afterMode,
+      changed: afterMode !== beforeMode,
+      steps: Object.freeze(steps),
+      kind: parsed.kind
+    });
+  }
+
+  // Computes per-principal access delta between two modes.
+  function computeAccessDelta(beforeModeInput, afterModeInput, options) {
+    const beforeMode = validateModeInteger(beforeModeInput);
+    const afterMode = validateModeInteger(afterModeInput);
+    const settings = options || {};
+    const objectType = normalizeObjectType(settings.objectType || settings.type || 'file');
+    const childOwnedByActor = settings.childOwnedByActor === true;
+
+    const accessOptions = { objectType, childOwnedByActor };
+    const deltas = [];
+
+    for (const actor of ACTORS) {
+      for (const action of ACTIONS) {
+        const before = evaluateAccess(beforeMode, actor, action, accessOptions);
+        const after = evaluateAccess(afterMode, actor, action, accessOptions);
+        if (before.allowed !== after.allowed) {
+          deltas.push(Object.freeze({
+            actor,
+            actorLabel: ACTOR_LABELS[actor],
+            action,
+            actionLabel: ACTION_LABELS[action],
+            before: before.allowed,
+            after: after.allowed,
+            gained: !before.allowed && after.allowed,
+            lost: before.allowed && !after.allowed
+          }));
+        }
+      }
+    }
+
+    return Object.freeze({
+      beforeMode,
+      afterMode,
+      deltas: Object.freeze(deltas),
+      hasChanges: deltas.length > 0
+    });
+  }
+
+  // Detects security risks newly introduced by a mode change.
+  function computeSecurityImpact(beforeModeInput, afterModeInput, options) {
+    const beforeMode = validateModeInteger(beforeModeInput);
+    const afterMode = validateModeInteger(afterModeInput);
+    const settings = options || {};
+    const objectType = normalizeObjectType(settings.objectType || settings.type || 'file');
+    const targetName = normalizeTargetName(settings.targetName || 'path');
+
+    const analyzeOptions = { objectType, targetName };
+    const beforeFindings = analyzeSecurity(beforeMode, analyzeOptions);
+    const afterFindings = analyzeSecurity(afterMode, analyzeOptions);
+
+    const beforeIds = new Set(beforeFindings.map(function toId(f) { return f.id; }));
+    const afterIds = new Set(afterFindings.map(function toId(f) { return f.id; }));
+
+    const introduced = afterFindings.filter(function isNew(f) { return !beforeIds.has(f.id); });
+    const resolved = beforeFindings.filter(function isGone(f) { return !afterIds.has(f.id); });
+
+    // Specific escalation checks
+    const escalations = [];
+    const beforeBits = classPermissionBits(beforeMode);
+    const afterBits = classPermissionBits(afterMode);
+
+    // World-writable newly introduced
+    if (!beforeBits.other.write && afterBits.other.write) {
+      if (objectType === 'directory' && !afterBits.special.sticky) {
+        escalations.push(Object.freeze({
+          id: 'escalation-world-writable-dir',
+          severity: 'critical',
+          title: 'Directory became world-writable without sticky bit',
+          detail: 'Any local user can now create, rename, or delete entries in this directory.'
+        }));
+      } else if (objectType === 'file') {
+        escalations.push(Object.freeze({
+          id: 'escalation-world-writable-file',
+          severity: 'critical',
+          title: 'File became world-writable',
+          detail: 'Any local user can now modify this file.'
+        }));
+      }
+    }
+
+    // Writable SUID/SGID binary newly introduced
+    if (objectType === 'file') {
+      const hadWritableSpecial = (beforeBits.special.suid || beforeBits.special.sgid) && (beforeBits.group.write || beforeBits.other.write);
+      const hasWritableSpecial = (afterBits.special.suid || afterBits.special.sgid) && (afterBits.group.write || afterBits.other.write);
+      if (!hadWritableSpecial && hasWritableSpecial) {
+        escalations.push(Object.freeze({
+          id: 'escalation-writable-suid',
+          severity: 'critical',
+          title: 'SUID/SGID binary became writable',
+          detail: 'A writable privileged binary is a direct privilege-escalation path.'
+        }));
+      }
+    }
+
+    // Sticky bit dropped on shared temp directory
+    if (objectType === 'directory' && isSharedTempDirectory(settings)) {
+      if (beforeBits.special.sticky && !afterBits.special.sticky && afterBits.other.write) {
+        escalations.push(Object.freeze({
+          id: 'escalation-sticky-dropped',
+          severity: 'high',
+          title: 'Sticky bit removed from shared temp directory',
+          detail: 'Users can now delete or rename files owned by other users in this directory.'
+        }));
+      }
+    }
+
+    // SUID/SGID newly set
+    if (objectType === 'file') {
+      if (!beforeBits.special.suid && afterBits.special.suid) {
+        escalations.push(Object.freeze({
+          id: 'escalation-suid-added',
+          severity: 'high',
+          title: 'SUID bit added to file',
+          detail: 'The file now executes with owner privileges. Verify this is intentional.'
+        }));
+      }
+      if (!beforeBits.special.sgid && afterBits.special.sgid) {
+        escalations.push(Object.freeze({
+          id: 'escalation-sgid-added',
+          severity: 'high',
+          title: 'SGID bit added to file',
+          detail: 'The file now executes with group privileges. Verify this is intentional.'
+        }));
+      }
+    }
+
+    return Object.freeze({
+      beforeMode,
+      afterMode,
+      introduced: Object.freeze(introduced),
+      resolved: Object.freeze(resolved),
+      escalations: Object.freeze(escalations),
+      hasEscalations: escalations.length > 0 || introduced.length > 0,
+      isSafer: resolved.length > 0 && introduced.length === 0 && escalations.length === 0
+    });
+  }
+
   return Object.freeze({
     MODE_MAX,
     UMASK_MAX,
@@ -1425,6 +1696,10 @@
     serializeWorkspace,
     restoreWorkspace,
     presetById,
-    simulate
+    simulate,
+    parseChmodCommand,
+    computeClauseDiff,
+    computeAccessDelta,
+    computeSecurityImpact
   });
 });

@@ -107,9 +107,42 @@
     restoreFileButton: byId('restoreFileButton'),
     restoreFileInput: byId('restoreFileInput'),
     restoreError: byId('restoreError'),
+    diffPanel: byId('diffPanel'),
+    diffCommandInput: byId('diffCommandInput'),
+    diffSimulateButton: byId('diffSimulateButton'),
+    diffPresetRow: byId('diffPresetRow'),
+    diffError: byId('diffError'),
+    diffResults: byId('diffResults'),
+    diffBeforeOctal: byId('diffBeforeOctal'),
+    diffBeforeLs: byId('diffBeforeLs'),
+    diffAfterOctal: byId('diffAfterOctal'),
+    diffAfterLs: byId('diffAfterLs'),
+    diffBinaryStrip: byId('diffBinaryStrip'),
+    diffStepsList: byId('diffStepsList'),
+    diffAccessList: byId('diffAccessList'),
+    diffSecurityList: byId('diffSecurityList'),
+    diffApplyButton: byId('diffApplyButton'),
+    diffUndoButton: byId('diffUndoButton'),
     toast: byId('toast'),
     statusLive: byId('statusLive')
   };
+
+  // Diff simulator state: pending change and undo stack
+  const diffState = {
+    pendingResult: null,
+    undoStack: []
+  };
+
+  const DIFF_PRESETS = [
+    { label: 'u+s', command: 'u+s' },
+    { label: 'g+w', command: 'g+w' },
+    { label: 'o-rwx', command: 'o-rwx' },
+    { label: 'a=rX', command: 'a=rX' },
+    { label: 'go-w', command: 'go-w' },
+    { label: '0750', command: '0750' },
+    { label: '1777', command: '1777' },
+    { label: '+t', command: '+t' }
+  ];
 
   function workspaceFromState() {
     return engine.exportWorkspace(state);
@@ -653,6 +686,238 @@
     renderAll({ message: 'umask changed to ' + engine.formatUmask(state.umask) + '.' });
   }
 
+  function renderDiffPresets() {
+    elements.diffPresetRow.textContent = '';
+    for (const preset of DIFF_PRESETS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'button button-quiet diff-preset-chip';
+      button.textContent = preset.label;
+      button.setAttribute('data-diff-preset', preset.command);
+      elements.diffPresetRow.appendChild(button);
+    }
+  }
+
+  function renderDiffBinaryStrip(diff) {
+    elements.diffBinaryStrip.textContent = '';
+    const beforeBits = diff.beforeBinary.split('');
+    const afterBits = diff.afterBinary.split('');
+    const bitDefs = engine.BIT_DEFINITIONS;
+
+    for (let i = 0; i < 12; i += 1) {
+      const cell = document.createElement('div');
+      cell.className = 'diff-bit-cell';
+      const before = beforeBits[i];
+      const after = afterBits[i];
+      if (before !== after) {
+        cell.classList.add(after === '1' ? 'is-added' : 'is-removed');
+      }
+      const value = document.createElement('span');
+      value.className = 'diff-bit-value';
+      value.textContent = after;
+      const label = document.createElement('span');
+      label.className = 'diff-bit-label';
+      label.textContent = bitDefs[i].key;
+      const marker = document.createElement('span');
+      marker.className = 'diff-bit-marker';
+      marker.textContent = before !== after ? (after === '1' ? '+' : '-') : '';
+      cell.appendChild(value);
+      cell.appendChild(label);
+      cell.appendChild(marker);
+      elements.diffBinaryStrip.appendChild(cell);
+    }
+  }
+
+  function renderDiffSteps(diff) {
+    elements.diffStepsList.textContent = '';
+    if (diff.steps.length === 0) return;
+    for (const step of diff.steps) {
+      const item = document.createElement('div');
+      item.className = 'diff-step-item' + (step.changed ? ' is-changed' : '');
+      const clause = document.createElement('code');
+      clause.className = 'diff-step-clause';
+      clause.textContent = step.clause;
+      const transition = document.createElement('span');
+      transition.className = 'diff-step-transition';
+      transition.textContent = step.beforeOctal + ' -> ' + step.afterOctal;
+      item.appendChild(clause);
+      item.appendChild(transition);
+      if (step.changed) {
+        const bits = document.createElement('span');
+        bits.className = 'diff-step-bits';
+        const parts = [];
+        if (step.addedBits !== 0) parts.push('+' + engine.formatOctal(step.addedBits));
+        if (step.removedBits !== 0) parts.push('-' + engine.formatOctal(step.removedBits));
+        bits.textContent = parts.join(' ');
+        item.appendChild(bits);
+      }
+      elements.diffStepsList.appendChild(item);
+    }
+  }
+
+  function renderDiffAccess(accessDelta) {
+    elements.diffAccessList.textContent = '';
+    if (!accessDelta.hasChanges) {
+      const empty = document.createElement('p');
+      empty.className = 'diff-empty-note';
+      empty.textContent = 'No principal access changes.';
+      elements.diffAccessList.appendChild(empty);
+      return;
+    }
+    for (const delta of accessDelta.deltas) {
+      const item = document.createElement('div');
+      item.className = 'diff-access-item ' + (delta.gained ? 'is-gained' : 'is-lost');
+      const actor = document.createElement('span');
+      actor.className = 'diff-access-actor';
+      actor.textContent = delta.actorLabel;
+      const action = document.createElement('span');
+      action.className = 'diff-access-action';
+      action.textContent = delta.actionLabel;
+      const change = document.createElement('span');
+      change.className = 'diff-access-change';
+      change.textContent = delta.gained ? 'gained' : 'lost';
+      item.appendChild(actor);
+      item.appendChild(action);
+      item.appendChild(change);
+      elements.diffAccessList.appendChild(item);
+    }
+  }
+
+  function renderDiffSecurity(impact) {
+    elements.diffSecurityList.textContent = '';
+    const hasContent = impact.escalations.length > 0 || impact.introduced.length > 0 || impact.resolved.length > 0;
+    if (!hasContent) {
+      const empty = document.createElement('p');
+      empty.className = 'diff-empty-note';
+      empty.textContent = 'No security impact detected.';
+      elements.diffSecurityList.appendChild(empty);
+      return;
+    }
+
+    for (const esc of impact.escalations) {
+      const item = document.createElement('div');
+      item.className = 'diff-security-item severity-' + esc.severity;
+      const badge = document.createElement('span');
+      badge.className = 'severity-token severity-' + esc.severity;
+      badge.textContent = esc.severity;
+      const body = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = esc.title;
+      const detail = document.createElement('p');
+      detail.textContent = esc.detail;
+      body.appendChild(title);
+      body.appendChild(detail);
+      item.appendChild(badge);
+      item.appendChild(body);
+      elements.diffSecurityList.appendChild(item);
+    }
+
+    for (const finding of impact.introduced) {
+      const item = document.createElement('div');
+      item.className = 'diff-security-item severity-' + finding.severity;
+      const badge = document.createElement('span');
+      badge.className = 'severity-token severity-' + finding.severity;
+      badge.textContent = 'new ' + finding.severity;
+      const body = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = finding.title;
+      const detail = document.createElement('p');
+      detail.textContent = finding.detail;
+      body.appendChild(title);
+      body.appendChild(detail);
+      item.appendChild(badge);
+      item.appendChild(body);
+      elements.diffSecurityList.appendChild(item);
+    }
+
+    for (const finding of impact.resolved) {
+      const item = document.createElement('div');
+      item.className = 'diff-security-item is-resolved';
+      const badge = document.createElement('span');
+      badge.className = 'severity-token severity-info';
+      badge.textContent = 'resolved';
+      const body = document.createElement('div');
+      const title = document.createElement('strong');
+      title.textContent = finding.title;
+      body.appendChild(title);
+      item.appendChild(badge);
+      item.appendChild(body);
+      elements.diffSecurityList.appendChild(item);
+    }
+  }
+
+  function simulateDiff() {
+    const text = elements.diffCommandInput.value.trim();
+    if (text === '') {
+      setError(elements.diffError, 'Enter a chmod command or mode to simulate.');
+      elements.diffResults.hidden = true;
+      diffState.pendingResult = null;
+      elements.diffApplyButton.disabled = true;
+      return;
+    }
+
+    try {
+      const diff = engine.computeClauseDiff(state.mode, text, {
+        objectType: state.objectType,
+        umask: state.umask
+      });
+      const accessDelta = engine.computeAccessDelta(diff.beforeMode, diff.afterMode, {
+        objectType: state.objectType,
+        childOwnedByActor: state.childOwnedByActor
+      });
+      const impact = engine.computeSecurityImpact(diff.beforeMode, diff.afterMode, {
+        objectType: state.objectType,
+        targetName: state.targetName
+      });
+
+      diffState.pendingResult = { diff, accessDelta, impact };
+      setError(elements.diffError, '');
+      elements.diffResults.hidden = false;
+
+      elements.diffBeforeOctal.textContent = diff.beforeOctal;
+      elements.diffBeforeLs.textContent = diff.beforeLs;
+      elements.diffAfterOctal.textContent = diff.afterOctal;
+      elements.diffAfterLs.textContent = diff.afterLs;
+
+      renderDiffBinaryStrip(diff);
+      renderDiffSteps(diff);
+      renderDiffAccess(accessDelta);
+      renderDiffSecurity(impact);
+
+      elements.diffApplyButton.disabled = !diff.changed;
+      announce('Diff simulated: ' + diff.beforeOctal + ' to ' + diff.afterOctal + '.');
+    } catch (error) {
+      setError(elements.diffError, error.message);
+      elements.diffResults.hidden = true;
+      diffState.pendingResult = null;
+      elements.diffApplyButton.disabled = true;
+      announce('Diff input rejected.');
+    }
+  }
+
+  function applyDiffToWorkbench() {
+    if (!diffState.pendingResult || !diffState.pendingResult.diff.changed) return;
+    const { diff } = diffState.pendingResult;
+    diffState.undoStack.push(state.mode);
+    state.mode = diff.afterMode;
+    state.presetId = null;
+    elements.diffUndoButton.disabled = false;
+    renderAll({ message: 'Applied ' + diff.beforeOctal + ' to ' + diff.afterOctal + '.' });
+    showToast('Change applied. Undo available.');
+    simulateDiff();
+  }
+
+  function undoDiff() {
+    if (diffState.undoStack.length === 0) return;
+    const previousMode = diffState.undoStack.pop();
+    state.mode = previousMode;
+    state.presetId = null;
+    elements.diffUndoButton.disabled = diffState.undoStack.length === 0;
+    renderAll({ message: 'Undone. Mode is now ' + engine.formatOctal(state.mode) + '.' });
+    showToast('Change undone.');
+    simulateDiff();
+  }
+
   function wireEvents() {
     window.addEventListener('resize', function onWindowResize() {
       clearTimeout(wireEvents.resizeTimer);
@@ -871,6 +1136,30 @@
         elements.restoreFileInput.value = '';
       });
     });
+
+    elements.diffSimulateButton.addEventListener('click', simulateDiff);
+    elements.diffCommandInput.addEventListener('keydown', function onDiffKeydown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        simulateDiff();
+      }
+    });
+    elements.diffCommandInput.addEventListener('input', function onDiffInput() {
+      if (elements.diffCommandInput.value.trim() === '') {
+        elements.diffResults.hidden = true;
+        diffState.pendingResult = null;
+        elements.diffApplyButton.disabled = true;
+        setError(elements.diffError, '');
+      }
+    });
+    elements.diffPresetRow.addEventListener('click', function onDiffPresetClick(event) {
+      const button = event.target.closest('[data-diff-preset]');
+      if (!button) return;
+      elements.diffCommandInput.value = button.getAttribute('data-diff-preset');
+      simulateDiff();
+    });
+    elements.diffApplyButton.addEventListener('click', applyDiffToWorkbench);
+    elements.diffUndoButton.addEventListener('click', undoDiff);
   }
 
   function registerServiceWorker() {
@@ -887,6 +1176,7 @@
   applyShareHash();
   wireEvents();
   renderAudit();
+  renderDiffPresets();
   renderAll({ message: 'ChmodMap ready.' });
   registerServiceWorker();
 })();

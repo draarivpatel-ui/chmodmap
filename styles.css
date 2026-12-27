@@ -1225,16 +1225,16 @@ tbody tr + tr {
 
 @media (max-width: 780px) {
   .control-rail {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .status-console {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .matrix-layout,
   .export-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .special-bit-panel {
@@ -1398,6 +1398,325 @@ tbody tr + tr {
   }
 }
 
+/* Diff simulator styles */
+.diff-actions {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.diff-preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-block: 0.65rem;
+}
+
+.diff-preset-chip {
+  min-height: 2.75rem;
+  font-family: var(--font-code);
+  font-size: 0.82rem;
+}
+
+.diff-results {
+  margin-block-start: 0.85rem;
+}
+
+.diff-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+  margin-block-end: 0.85rem;
+}
+
+.diff-summary-card {
+  display: grid;
+  gap: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.7rem;
+  text-align: center;
+}
+
+.diff-summary-label {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.diff-summary-value {
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.diff-summary-ls {
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.diff-summary-arrow {
+  color: var(--muted);
+  font-size: 1.5rem;
+  font-weight: 900;
+}
+
+.diff-section-label {
+  display: block;
+  margin-block-end: 0.4rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.diff-binary-section,
+.diff-steps-section,
+.diff-access-section,
+.diff-security-section {
+  margin-block-end: 0.85rem;
+}
+
+.diff-binary-strip {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.3rem;
+}
+
+.diff-bit-cell {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  padding: 0.35rem 0.15rem;
+  text-align: center;
+}
+
+.diff-bit-cell.is-added {
+  border-color: var(--allow);
+  background: color-mix(in srgb, var(--allow) 15%, var(--surface-inset));
+}
+
+.diff-bit-cell.is-removed {
+  border-color: var(--deny);
+  background: color-mix(in srgb, var(--deny) 15%, var(--surface-inset));
+}
+
+.diff-bit-value {
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+  font-weight: 900;
+}
+
+.diff-bit-label {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.diff-bit-marker {
+  position: absolute;
+  top: -0.35rem;
+  right: 0;
+  display: grid;
+  min-width: 1.1rem;
+  min-height: 1.1rem;
+  place-items: center;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 900;
+}
+
+.diff-bit-cell.is-added .diff-bit-marker {
+  background: var(--allow);
+  color: var(--surface-inset);
+}
+
+.diff-bit-cell.is-removed .diff-bit-marker {
+  background: var(--deny);
+  color: var(--surface-inset);
+}
+
+.diff-steps-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.diff-step-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.diff-step-item.is-changed {
+  border-color: var(--line-strong);
+}
+
+.diff-step-clause {
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-weight: 800;
+}
+
+.diff-step-transition {
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: 0.8rem;
+}
+
+.diff-step-bits {
+  margin-inline-start: auto;
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.diff-access-list {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.diff-access-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.45rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.diff-access-item.is-gained {
+  border-color: var(--allow);
+  background: color-mix(in srgb, var(--allow) 10%, var(--surface-inset));
+}
+
+.diff-access-item.is-lost {
+  border-color: var(--deny);
+  background: color-mix(in srgb, var(--deny) 10%, var(--surface-inset));
+}
+
+.diff-access-actor {
+  min-width: 5.5rem;
+  color: var(--text-strong);
+  font-weight: 800;
+}
+
+.diff-access-action {
+  color: var(--muted);
+}
+
+.diff-access-change {
+  margin-inline-start: auto;
+  font-weight: 900;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+}
+
+.diff-access-item.is-gained .diff-access-change {
+  color: var(--allow);
+}
+
+.diff-access-item.is-lost .diff-access-change {
+  color: var(--deny);
+}
+
+.diff-security-list {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.diff-security-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.6rem;
+}
+
+.diff-security-item.severity-critical,
+.diff-security-item.severity-high {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.diff-security-item.severity-warning {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.diff-security-item.is-resolved {
+  border-color: var(--info);
+  background: var(--info-soft);
+}
+
+.diff-security-item strong {
+  color: var(--text-strong);
+  font-size: 0.9rem;
+}
+
+.diff-security-item p {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.diff-empty-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+@media (max-width: 430px) {
+  .diff-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .diff-summary-arrow {
+    transform: rotate(90deg);
+  }
+
+  .diff-binary-strip {
+    gap: 0.15rem;
+  }
+
+  .diff-bit-label {
+    font-size: 0.5rem;
+  }
+
+  .diff-access-item {
+    flex-wrap: wrap;
+  }
+
+  .diff-access-change {
+    margin-inline-start: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -1451,6 +1770,10 @@ tbody tr + tr {
   #auditInput,
   #umaskSimInput,
   #umaskPresetRow,
+  #diffCommandInput,
+  #diffSimulateButton,
+  #diffPresetRow,
+  .diff-actions,
   .restore-box,
   .button,
   .toast,

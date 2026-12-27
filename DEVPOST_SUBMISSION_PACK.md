@@ -9,11 +9,11 @@ POSIX permission bits are small, but the rules around them are not. Owner-class 
 
 ## What it does
 
-ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON. Version 4 adds an interactive umask default-creation simulator with presets and custom input, zero-backend shareable permission links via validated URL hashes, and an ink-friendly print remediation sheet.
+ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON. Version 4 adds an interactive umask default-creation simulator with presets and custom input, zero-backend shareable permission links via validated URL hashes, and an ink-friendly print remediation sheet. Version 5 adds an interactive chmod clause-by-clause permission diff and access-delta simulator: enter any symbolic clause, octal mode, or full chmod command to see exact before-after octal, ls -l string, and 12-bit binary diff with per-bit added/removed highlighting, principal access delta across owner/group/other/root, immediate security impact verdicts for newly introduced risks, and one-click Apply with Undo.
 
 ## How it was built
 
-The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v8` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
+The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v9` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
 
 ## Challenges
 
@@ -42,7 +42,8 @@ The project is a static site with zero dependencies and no build step: semantic 
 
 ## Verification
 
-- `npm test`: 71 tests, all passing, 60546 assertions.
+- `npm test`: 109 tests, all passing, 65284 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
+- Clean-room headless Chromium CDP verification across 6 configurations (320x640, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live diff/simulate/apply/undo round-trip verified, active `chmodmap-v9` service worker cache confirmed.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.

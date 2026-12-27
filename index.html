@@ -27,6 +27,7 @@
     <nav class="quick-nav" aria-label="Workbench sections">
       <a href="#modePanel">Mode</a>
       <a href="#umaskPanel">umask</a>
+      <a href="#diffPanel">Diff</a>
       <a href="#accessPanel">Access</a>
       <a href="#auditPanel">Audit</a>
       <a href="#exportPanel">Export</a>
@@ -217,6 +218,57 @@
           <div class="command-card">
             <code id="umaskSimCommand">umask 0022</code>
             <button type="button" id="copyUmaskSimCommand" class="button button-quiet">Copy command</button>
+          </div>
+        </section>
+
+        <section id="diffPanel" class="panel" aria-labelledby="diffTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="diffTitle">chmod clause diff simulator</h2>
+            <div class="diff-actions">
+              <button type="button" id="diffApplyButton" class="button button-primary" disabled>Apply to workbench</button>
+              <button type="button" id="diffUndoButton" class="button button-quiet" disabled>Undo</button>
+            </div>
+          </div>
+          <div class="control-group">
+            <label for="diffCommandInput">chmod command or mode</label>
+            <div class="input-action-row">
+              <input id="diffCommandInput" class="code-input" type="text" autocomplete="off" spellcheck="false" placeholder="u+s,g+w,o-rwx or 0750">
+              <button type="button" id="diffSimulateButton" class="button button-secondary">Simulate</button>
+            </div>
+            <p class="field-note">Enter a symbolic clause, octal mode, or full chmod command to preview its effect.</p>
+          </div>
+          <div id="diffPresetRow" class="diff-preset-row" role="group" aria-label="Quick chmod presets"></div>
+          <p id="diffError" class="form-error" role="alert" hidden></p>
+          <div id="diffResults" class="diff-results" aria-live="polite" hidden>
+            <div class="diff-summary">
+              <div class="diff-summary-card">
+                <span class="diff-summary-label">Before</span>
+                <output id="diffBeforeOctal" class="diff-summary-value">0644</output>
+                <output id="diffBeforeLs" class="diff-summary-ls">-rw-r--r--</output>
+              </div>
+              <div class="diff-summary-arrow" aria-hidden="true">→</div>
+              <div class="diff-summary-card">
+                <span class="diff-summary-label">After</span>
+                <output id="diffAfterOctal" class="diff-summary-value">0644</output>
+                <output id="diffAfterLs" class="diff-summary-ls">-rw-r--r--</output>
+              </div>
+            </div>
+            <div class="diff-binary-section">
+              <span class="diff-section-label">12-bit binary diff</span>
+              <div id="diffBinaryStrip" class="diff-binary-strip"></div>
+            </div>
+            <div id="diffStepsSection" class="diff-steps-section">
+              <span class="diff-section-label">Clause-by-clause steps</span>
+              <div id="diffStepsList" class="diff-steps-list"></div>
+            </div>
+            <div id="diffAccessSection" class="diff-access-section">
+              <span class="diff-section-label">Principal access delta</span>
+              <div id="diffAccessList" class="diff-access-list"></div>
+            </div>
+            <div id="diffSecuritySection" class="diff-security-section">
+              <span class="diff-section-label">Security impact</span>
+              <div id="diffSecurityList" class="diff-security-list"></div>
+            </div>
           </div>
         </section>
 
