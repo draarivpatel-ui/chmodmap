@@ -546,6 +546,10 @@ input[type="radio"] {
   font-weight: 850;
 }
 
+[data-theme="light"] .preset-button.is-active .preset-mode {
+  color: var(--accent-strong);
+}
+
 .preset-summary {
   grid-column: 1 / -1;
   color: var(--muted);

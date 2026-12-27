@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 151 tests with 66801 assertions, all passing. `npm run check` validates syntax for all five JavaScript files.
+The suite runs 154 tests with 66840 assertions, all passing. `npm run check` validates syntax for all five JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -79,4 +79,4 @@ AI assistance was used to draft and verify portions of this project, with the fi
 - `src/acl_engine.js` contains the deterministic POSIX.1e ACL calculation engine.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v11`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v12`), with all cache reads scoped to that cache.

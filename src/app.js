@@ -1566,7 +1566,7 @@
   function renderAclTrapResult(simulation) {
     elements.aclTrapResult.textContent = '';
     if (!simulation.trap) {
-      if (aclLabState.groupOperation.trim() !== '') {
+      if (aclLabState.groupOperation.trim() === '') {
         const note = document.createElement('p');
         note.className = 'acl-trap-note';
         note.textContent = 'Enter a group operation like g-w and click Simulate to see the mask-clamp trap.';
@@ -1623,6 +1623,8 @@
       aclLabState.trapResult = simulation.trap;
       setError(elements.aclError, '');
     } catch (error) {
+      aclLabState.trapResult = null;
+      elements.aclTrapResult.textContent = '';
       setError(elements.aclError, error.message);
       return;
     }

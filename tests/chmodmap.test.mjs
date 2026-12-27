@@ -73,6 +73,30 @@ function blendHexColors(foreground, background, alpha) {
   return fg.map((channel, index) => alpha * channel + (1 - alpha) * bg[index]);
 }
 
+function makeStubElement(tagName) {
+  const element = {
+    tagName: tagName || 'div',
+    className: '',
+    children: [],
+    hidden: false,
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    }
+  };
+  let text = '';
+  Object.defineProperty(element, 'textContent', {
+    get() {
+      return text;
+    },
+    set(value) {
+      text = String(value);
+      if (value === '') element.children = [];
+    }
+  });
+  return element;
+}
+
 test('octal parser accepts canonical and compact forms and rejects invalid input', () => {
   const cases = [
     ['0', 0],
@@ -1340,7 +1364,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v11'"));
+  ok(sw.includes("CACHE_PREFIX + 'v12'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1351,9 +1375,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v11'"));
+  ok(source.includes("CACHE_PREFIX + 'v12'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1393,7 +1417,7 @@ test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch an
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
-      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'other-app-v1']),
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'other-app-v1']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -1419,10 +1443,10 @@ test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch an
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v11 ./index.html', indexResponse);
+  store.set('chmodmap-v12 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1437,7 +1461,7 @@ test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v11');
+  equal(putCalls[0].cache, 'chmodmap-v12');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1452,15 +1476,15 @@ test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v11');
+  equal(assetMatch.cache, 'chmodmap-v12');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v11');
+  equal(navMatch.cache, 'chmodmap-v12');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v11'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v12'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2129,16 +2153,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v11 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v12 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v11'"));
-  equal(source.includes("CACHE_PREFIX + 'v10'"), false);
+  ok(source.includes("CACHE_PREFIX + 'v12'"));
+  equal(source.includes("CACHE_PREFIX + 'v11'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v11 activation deletes older chmodmap caches only', async () => {
+test('service worker v12 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2153,7 +2177,7 @@ test('service worker v11 activation deletes older chmodmap caches only', async (
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve({ addAll: () => Promise.resolve(), match: () => Promise.resolve(null), put: () => Promise.resolve() }); },
-      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'other-app-v1', 'random-cache']),
+      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'other-app-v1', 'random-cache']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -2168,8 +2192,8 @@ test('service worker v11 activation deletes older chmodmap caches only', async (
   equal(activateWaits.length, 1);
   await activateWaits[0];
 
-  deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v11'));
+  deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
+  ok(openedCaches.every((name) => name === 'chmodmap-v12'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3360,9 +3384,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v11', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v12', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v11'"));
+  ok(source.includes("CACHE_PREFIX + 'v12'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -3375,6 +3399,142 @@ test('package.json check script includes src/acl_engine.js', () => {
   match(packageJson.scripts.check, /node --check src\/app\.js/);
   match(packageJson.scripts.check, /node --check sw\.js/);
   match(packageJson.scripts.check, /node --check tests\/chmodmap\.test\.mjs/);
+});
+
+test('ACL trap area renders the empty-state prompt only when no group operation is entered', () => {
+  const app = readProjectFile('src/app.js');
+  const trapStart = app.indexOf('function renderAclTrapResult(');
+  ok(trapStart !== -1);
+  const trapEnd = app.indexOf('function renderAclLab(', trapStart);
+  ok(trapEnd !== -1);
+  const trapSource = app.slice(trapStart, trapEnd);
+  ok(trapSource.includes("if (aclLabState.groupOperation.trim() === '')"));
+  equal(trapSource.includes("groupOperation.trim() !== ''"), false);
+
+  const sandbox = {
+    document: { createElement: (tag) => makeStubElement(tag) },
+    elements: { aclTrapResult: makeStubElement('div') },
+    aclLabState: { groupOperation: '' }
+  };
+  vm.runInNewContext(trapSource, sandbox, { filename: 'renderAclTrapResult.js' });
+  ok(typeof sandbox.renderAclTrapResult === 'function');
+
+  sandbox.aclLabState.groupOperation = '';
+  sandbox.renderAclTrapResult({ trap: null });
+  const emptyChildren = sandbox.elements.aclTrapResult.children.slice();
+  equal(emptyChildren.length, 1);
+  equal(emptyChildren[0].className, 'acl-trap-note');
+  ok(emptyChildren[0].textContent.includes('Enter a group operation like g-w'));
+
+  sandbox.aclLabState.groupOperation = 'g-w';
+  sandbox.renderAclTrapResult({ trap: null });
+  equal(sandbox.elements.aclTrapResult.children.length, 0);
+
+  sandbox.renderAclTrapResult({
+    trap: {
+      trapSprung: true,
+      summary: 'chmod g-w rewrote mask:: and clamped named entries.',
+      clampedEntries: [
+        { label: 'user:deploybot:', beforeText: 'rwx', afterText: 'r-x', lostBits: 2, lostText: '-w-', gainedBits: 0, gainedText: '' }
+      ]
+    }
+  });
+  const cardChildren = sandbox.elements.aclTrapResult.children.slice();
+  equal(cardChildren.length, 1);
+  ok(cardChildren[0].className.includes('acl-trap-card'));
+  ok(cardChildren[0].className.includes('acl-trap-sprung'));
+});
+
+test('ACL lab clears the stale trap card when an invalid group operation raises the inline alert', () => {
+  const app = readProjectFile('src/app.js');
+  function extractFunction(name, nextName) {
+    const start = app.indexOf('function ' + name + '(');
+    ok(start !== -1, name + ' not found in app.js');
+    const end = app.indexOf('function ' + nextName + '(', start);
+    ok(end !== -1, nextName + ' not found in app.js');
+    return app.slice(start, end);
+  }
+  const setErrorSource = extractFunction('setError', 'syncInput');
+  const labSource = extractFunction('renderAclLab', 'wireEvents');
+  ok(labSource.includes("elements.aclTrapResult.textContent = '';"));
+
+  const aclError = makeStubElement('p');
+  const aclTrapResult = makeStubElement('div');
+  const staleCard = makeStubElement('div');
+  staleCard.className = 'acl-trap-card acl-trap-sprung';
+  aclTrapResult.appendChild(staleCard);
+
+  const sandbox = {
+    aclLabState: {
+      entries: [{ tag: 'user', qualifier: '', perms: 7 }],
+      targetName: 'path',
+      groupOperation: 'g-q',
+      trapResult: { trapSprung: true }
+    },
+    aclEngine: {
+      simulateAcl() {
+        throw new TypeError('invalid group operation: g-q');
+      }
+    },
+    elements: { aclError, aclTrapResult }
+  };
+  vm.runInNewContext(setErrorSource + '\n' + labSource + '\nrenderAclLab();', sandbox, { filename: 'renderAclLab.js' });
+
+  equal(aclTrapResult.textContent, '');
+  equal(aclTrapResult.children.length, 0);
+  equal(sandbox.aclLabState.trapResult, null);
+  equal(aclError.hidden, false);
+  equal(aclError.textContent, 'invalid group operation: g-q');
+});
+
+test('active preset mode text keeps WCAG AA contrast on the active button background in both themes', () => {
+  const css = readProjectFile('styles.css');
+  function escapeSelector(selector) {
+    return selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function themeBlock(selector) {
+    const found = css.match(new RegExp(escapeSelector(selector) + '\\s*\\{([\\s\\S]*?)\\n\\}'));
+    ok(found, selector + ' block missing');
+    return found[1];
+  }
+  function token(block, name) {
+    const found = block.match(new RegExp('--' + name + ':\\s*(#[0-9a-f]{6})', 'i'));
+    ok(found, '--' + name + ' missing');
+    return found[1].toLowerCase();
+  }
+  function ruleBody(selector) {
+    const found = css.match(new RegExp('(?:^|\\n)' + escapeSelector(selector) + '\\s*\\{([^}]*)\\}'));
+    ok(found, selector + ' rule missing');
+    return found[1];
+  }
+  function colorToken(body) {
+    const found = body.match(/color:\s*var\(--([a-z-]+)\)/);
+    ok(found, 'rule declares no var() color');
+    return found[1];
+  }
+
+  const activeBody = ruleBody('.preset-button.is-active');
+  const mix = activeBody.match(/color-mix\(in srgb, var\(--accent\) (\d+(?:\.\d+)?)%, var\(--surface-inset\)\)/);
+  ok(mix, 'active background must mix accent into surface-inset');
+  const mixAlpha = Number(mix[1]) / 100;
+  const baseModeToken = colorToken(ruleBody('.preset-mode'));
+
+  const themes = [
+    ['dark', themeBlock(':root'), null, 7.0],
+    ['light', themeBlock('[data-theme="light"]'), ruleBody('[data-theme="light"] .preset-button.is-active .preset-mode'), 4.5]
+  ];
+  for (const [name, block, overrideBody, minimum] of themes) {
+    const accent = token(block, 'accent');
+    const inset = token(block, 'surface-inset');
+    const activeBackground = blendHexColors(accent, inset, mixAlpha);
+    const modeToken = overrideBody ? colorToken(overrideBody) : baseModeToken;
+    const modeColor = token(block, modeToken);
+    const ratio = contrastRatioRgb(hexToRgb(modeColor), activeBackground);
+    ok(ratio >= minimum, name + ' active preset-mode contrast ' + ratio.toFixed(2) + ':1 is below ' + minimum.toFixed(1) + ':1');
+    if (name === 'light') {
+      ok(ratio >= 5.0, 'light active preset-mode contrast ' + ratio.toFixed(2) + ':1 is below the 5.0:1 fix target');
+    }
+  }
 });
 
 test('assertion budget is satisfied', () => {
