@@ -28,6 +28,7 @@
       <a href="#modePanel">Mode</a>
       <a href="#umaskPanel">umask</a>
       <a href="#diffPanel">Diff</a>
+      <a href="#pathLabPanel">Path Lab</a>
       <a href="#accessPanel">Access</a>
       <a href="#auditPanel">Audit</a>
       <a href="#exportPanel">Export</a>
@@ -270,6 +271,42 @@
               <div id="diffSecurityList" class="diff-security-list"></div>
             </div>
           </div>
+        </section>
+
+        <section id="pathLabPanel" class="panel" aria-labelledby="pathLabTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="pathLabTitle">Path-Traversal &amp; Attack-Path Lab</h2>
+            <div class="path-lab-actions">
+              <button type="button" id="pathLabHardenButton" class="button button-primary" disabled>Apply Hardened Fix</button>
+              <button type="button" id="pathLabUndoButton" class="button button-quiet" disabled>Undo</button>
+            </div>
+          </div>
+          <p class="panel-note">Many developers think <code>chmod 0600</code> makes a file safe even when its parent folder is <code>0777</code> without the sticky bit, or that <code>0644</code> inside a <code>0700</code> directory is readable by <code>other</code>. This lab evaluates every ancestor directory's <code>+x</code> traverse bit, the parent's <code>+w</code> with sticky-bit <code>01000</code> unlink protection, and the leaf file's <code>r/w/x</code> plus setuid/setgid bits.</p>
+          <div id="pathLabPresetRow" class="path-lab-preset-row" role="group" aria-label="Linux security path presets"></div>
+          <div class="path-lab-controls">
+            <fieldset class="control-group">
+              <legend>Acting principal</legend>
+              <div class="segmented-control" role="radiogroup" aria-label="Acting principal">
+                <label>
+                  <input type="radio" name="pathLabActor" value="owner" checked>
+                  <span>Owner</span>
+                </label>
+                <label>
+                  <input type="radio" name="pathLabActor" value="group">
+                  <span>Group</span>
+                </label>
+                <label>
+                  <input type="radio" name="pathLabActor" value="other">
+                  <span>Other</span>
+                </label>
+              </div>
+            </fieldset>
+          </div>
+          <p id="pathLabError" class="form-error" role="alert" hidden></p>
+          <div id="pathLabSegments" class="path-lab-segments" aria-live="polite"></div>
+          <div id="pathLabDiagram" class="path-lab-diagram" role="group" aria-label="Path traversal flow diagram"></div>
+          <div id="pathLabSummary" class="path-lab-summary" aria-live="polite"></div>
+          <div id="pathLabCommands" class="path-lab-commands"></div>
         </section>
 
         <section id="accessPanel" class="panel" aria-labelledby="accessTitle">

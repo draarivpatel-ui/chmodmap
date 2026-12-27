@@ -123,9 +123,39 @@
     diffSecurityList: byId('diffSecurityList'),
     diffApplyButton: byId('diffApplyButton'),
     diffUndoButton: byId('diffUndoButton'),
+    pathLabPanel: byId('pathLabPanel'),
+    pathLabPresetRow: byId('pathLabPresetRow'),
+    pathLabSegments: byId('pathLabSegments'),
+    pathLabDiagram: byId('pathLabDiagram'),
+    pathLabSummary: byId('pathLabSummary'),
+    pathLabCommands: byId('pathLabCommands'),
+    pathLabError: byId('pathLabError'),
+    pathLabHardenButton: byId('pathLabHardenButton'),
+    pathLabUndoButton: byId('pathLabUndoButton'),
     toast: byId('toast'),
     statusLive: byId('statusLive')
   };
+
+  // Path-Traversal Lab state: active preset, per-segment modes, actor, and undo stack
+  const pathLabState = {
+    presetId: 'ssh-key-leaky',
+    segments: null,
+    actor: 'other',
+    undoStack: [],
+    hardenedApplied: false
+  };
+
+  function resetPathLabSegments() {
+    const preset = engine.pathTraversalPresetById(pathLabState.presetId);
+    if (!preset) return;
+    pathLabState.segments = preset.segments.map(function copySegment(segment) {
+      return { name: segment.name, mode: segment.mode, objectType: segment.objectType };
+    });
+    pathLabState.hardenedApplied = false;
+    pathLabState.undoStack = [];
+  }
+
+  resetPathLabSegments();
 
   // Diff simulator state: pending change and undo stack
   const diffState = {
@@ -626,6 +656,7 @@
     renderUmaskSimulator(simulation);
     renderAccessMatrix(simulation);
     renderFindings(simulation);
+    renderPathLab();
     restoreFocusSnapshot(focusSnapshot);
 
     if (settings.message) {
@@ -844,6 +875,325 @@
       item.appendChild(body);
       elements.diffSecurityList.appendChild(item);
     }
+  }
+
+  function renderPathLabPresets() {
+    elements.pathLabPresetRow.textContent = '';
+    for (const preset of engine.PATH_TRAVERSAL_PRESETS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'preset-button path-lab-preset-button' + (pathLabState.presetId === preset.id ? ' is-active' : '');
+      button.setAttribute('data-path-preset-id', preset.id);
+      button.setAttribute('aria-pressed', pathLabState.presetId === preset.id ? 'true' : 'false');
+      const name = document.createElement('span');
+      name.className = 'preset-name';
+      name.textContent = preset.title;
+      const path = document.createElement('span');
+      path.className = 'preset-mode';
+      path.textContent = preset.path;
+      const summary = document.createElement('span');
+      summary.className = 'preset-summary';
+      summary.textContent = preset.myth;
+      button.appendChild(name);
+      button.appendChild(path);
+      button.appendChild(summary);
+      elements.pathLabPresetRow.appendChild(button);
+    }
+  }
+
+  function renderPathLabSegments() {
+    elements.pathLabSegments.textContent = '';
+    const preset = engine.pathTraversalPresetById(pathLabState.presetId);
+    if (!preset || !pathLabState.segments) return;
+
+    for (let index = 0; index < pathLabState.segments.length; index += 1) {
+      const segment = pathLabState.segments[index];
+      const isLeaf = index === pathLabState.segments.length - 1;
+      const row = document.createElement('div');
+      row.className = 'path-lab-segment-row';
+
+      const label = document.createElement('label');
+      label.className = 'path-lab-segment-label';
+      label.setAttribute('for', 'pathSeg-' + index);
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'path-lab-segment-name';
+      nameSpan.textContent = (isLeaf ? 'leaf: ' : 'dir: ') + segment.name;
+      const typeSpan = document.createElement('span');
+      typeSpan.className = 'path-lab-segment-type';
+      typeSpan.textContent = isLeaf ? 'file' : 'directory';
+      label.appendChild(nameSpan);
+      label.appendChild(typeSpan);
+
+      const input = document.createElement('input');
+      input.id = 'pathSeg-' + index;
+      input.className = 'code-input path-lab-segment-input';
+      input.type = 'text';
+      input.value = engine.formatOctal(segment.mode);
+      input.setAttribute('inputmode', 'numeric');
+      input.setAttribute('autocomplete', 'off');
+      input.setAttribute('spellcheck', 'false');
+      input.setAttribute('maxlength', '4');
+      input.setAttribute('data-path-segment-index', String(index));
+      input.setAttribute('aria-label', 'Octal mode for ' + segment.name);
+
+      const lsSpan = document.createElement('span');
+      lsSpan.className = 'path-lab-segment-ls';
+      lsSpan.textContent = engine.modeToLsString(segment.mode, segment.objectType);
+
+      row.appendChild(label);
+      row.appendChild(input);
+      row.appendChild(lsSpan);
+      elements.pathLabSegments.appendChild(row);
+    }
+  }
+
+  function pathStatusBadgeClass(status) {
+    if (status === 'blocked') return 'path-badge-blocked';
+    if (status === 'hijack-risk') return 'path-badge-hijack';
+    if (status === 'exposed') return 'path-badge-exposed';
+    return 'path-badge-pass';
+  }
+
+  function pathStatusLabel(status) {
+    if (status === 'blocked') return 'BLOCKED';
+    if (status === 'hijack-risk') return 'HIJACK RISK';
+    if (status === 'exposed') return 'EXPOSED';
+    return 'PASS';
+  }
+
+  function renderPathLabDiagram(result) {
+    elements.pathLabDiagram.textContent = '';
+    const SVG_NS = 'http' + '://www.w3.org/2000/svg';
+    const segmentCount = result.segments.length;
+    const nodeWidth = 140;
+    const nodeHeight = 64;
+    const gapX = 40;
+    const badgeHeight = 22;
+    const totalWidth = segmentCount * nodeWidth + (segmentCount - 1) * gapX + 40;
+    const totalHeight = nodeHeight + badgeHeight + 80;
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + totalWidth + ' ' + totalHeight);
+    svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', 'Path traversal flow from root to leaf for ' + result.actorLabel);
+
+    const defs = document.createElementNS(SVG_NS, 'defs');
+    const marker = document.createElementNS(SVG_NS, 'marker');
+    marker.setAttribute('id', 'path-arrowhead');
+    marker.setAttribute('markerWidth', '8');
+    marker.setAttribute('markerHeight', '8');
+    marker.setAttribute('refX', '6');
+    marker.setAttribute('refY', '3');
+    marker.setAttribute('orient', 'auto');
+    const markerPath = document.createElementNS(SVG_NS, 'path');
+    markerPath.setAttribute('d', 'M0,0 L0,6 L7,3 z');
+    markerPath.setAttribute('class', 'path-arrowhead');
+    marker.appendChild(markerPath);
+    defs.appendChild(marker);
+    svg.appendChild(defs);
+
+    for (let index = 0; index < segmentCount; index += 1) {
+      const segment = result.segments[index];
+      const isLeaf = index === segmentCount - 1;
+      const x = 20 + index * (nodeWidth + gapX);
+      const y = 30;
+
+      let hopStatus = 'pass';
+      let hopReason = '';
+      if (isLeaf) {
+        hopStatus = result.leaf.status;
+        hopReason = result.leaf.reason;
+      } else if (index < result.hops.length) {
+        hopStatus = result.hops[index].status;
+        hopReason = result.hops[index].reason;
+      }
+
+      if (isLeaf && result.hijack.status === 'hijack-risk') {
+        hopStatus = 'hijack-risk';
+        hopReason = result.hijack.reason;
+      }
+
+      const group = document.createElementNS(SVG_NS, 'g');
+      group.setAttribute('class', 'path-lab-node');
+
+      const rect = document.createElementNS(SVG_NS, 'rect');
+      rect.setAttribute('x', String(x));
+      rect.setAttribute('y', String(y));
+      rect.setAttribute('width', String(nodeWidth));
+      rect.setAttribute('height', String(nodeHeight));
+      rect.setAttribute('rx', '8');
+      rect.setAttribute('class', 'path-node-rect path-node-' + (isLeaf ? 'leaf' : 'dir') + ' path-node-' + hopStatus);
+      group.appendChild(rect);
+
+      const nameText = document.createElementNS(SVG_NS, 'text');
+      nameText.setAttribute('x', String(x + nodeWidth / 2));
+      nameText.setAttribute('y', String(y + 24));
+      nameText.setAttribute('text-anchor', 'middle');
+      nameText.setAttribute('class', 'path-node-name');
+      nameText.textContent = segment.name.length > 18 ? segment.name.slice(0, 15) + '...' : segment.name;
+      group.appendChild(nameText);
+
+      const modeText = document.createElementNS(SVG_NS, 'text');
+      modeText.setAttribute('x', String(x + nodeWidth / 2));
+      modeText.setAttribute('y', String(y + 44));
+      modeText.setAttribute('text-anchor', 'middle');
+      modeText.setAttribute('class', 'path-node-mode');
+      modeText.textContent = segment.octal + ' ' + segment.ls;
+      group.appendChild(modeText);
+
+      const badge = document.createElementNS(SVG_NS, 'g');
+      badge.setAttribute('class', 'path-node-badge ' + pathStatusBadgeClass(hopStatus));
+      const badgeRect = document.createElementNS(SVG_NS, 'rect');
+      badgeRect.setAttribute('x', String(x));
+      badgeRect.setAttribute('y', String(y + nodeHeight + 6));
+      badgeRect.setAttribute('width', String(nodeWidth));
+      badgeRect.setAttribute('height', String(badgeHeight));
+      badgeRect.setAttribute('rx', '4');
+      badge.appendChild(badgeRect);
+      const badgeText = document.createElementNS(SVG_NS, 'text');
+      badgeText.setAttribute('x', String(x + nodeWidth / 2));
+      badgeText.setAttribute('y', String(y + nodeHeight + 6 + badgeHeight / 2 + 4));
+      badgeText.setAttribute('text-anchor', 'middle');
+      badgeText.setAttribute('class', 'path-badge-text');
+      badgeText.textContent = pathStatusLabel(hopStatus);
+      badge.appendChild(badgeText);
+      group.appendChild(badge);
+
+      const title = document.createElementNS(SVG_NS, 'title');
+      title.textContent = segment.name + ' (' + segment.octal + '): ' + hopReason;
+      group.appendChild(title);
+
+      svg.appendChild(group);
+
+      if (index < segmentCount - 1) {
+        const arrow = document.createElementNS(SVG_NS, 'line');
+        arrow.setAttribute('x1', String(x + nodeWidth));
+        arrow.setAttribute('y1', String(y + nodeHeight / 2));
+        arrow.setAttribute('x2', String(x + nodeWidth + gapX));
+        arrow.setAttribute('y2', String(y + nodeHeight / 2));
+        arrow.setAttribute('class', 'path-arrow');
+        arrow.setAttribute('marker-end', 'url(#path-arrowhead)');
+        svg.appendChild(arrow);
+      }
+    }
+
+    elements.pathLabDiagram.appendChild(svg);
+  }
+
+  function renderPathLabSummary(result) {
+    elements.pathLabSummary.textContent = '';
+    const preset = engine.pathTraversalPresetById(pathLabState.presetId);
+
+    const card = document.createElement('div');
+    card.className = 'path-lab-summary-card path-summary-' + result.overall;
+
+    const heading = document.createElement('h3');
+    heading.className = 'path-lab-summary-heading';
+    heading.textContent = result.actorLabel + ' accessing ' + (preset ? preset.path : 'path');
+    card.appendChild(heading);
+
+    const statusLine = document.createElement('p');
+    statusLine.className = 'path-lab-summary-status';
+    const badge = document.createElement('span');
+    badge.className = 'path-summary-badge ' + pathStatusBadgeClass(result.overall);
+    badge.textContent = pathStatusLabel(result.overall);
+    statusLine.appendChild(badge);
+    const statusText = document.createElement('span');
+    statusText.textContent = ' ' + result.summary;
+    statusLine.appendChild(statusText);
+    card.appendChild(statusLine);
+
+    if (preset) {
+      const myth = document.createElement('p');
+      myth.className = 'path-lab-myth';
+      const mythLabel = document.createElement('strong');
+      mythLabel.textContent = 'Myth: ';
+      myth.appendChild(mythLabel);
+      myth.appendChild(document.createTextNode(preset.myth));
+      card.appendChild(myth);
+
+      const lesson = document.createElement('p');
+      lesson.className = 'path-lab-lesson';
+      const lessonLabel = document.createElement('strong');
+      lessonLabel.textContent = 'Reality: ';
+      lesson.appendChild(lessonLabel);
+      lesson.appendChild(document.createTextNode(preset.lesson));
+      card.appendChild(lesson);
+    }
+
+    const leafDetails = document.createElement('p');
+    leafDetails.className = 'path-lab-leaf-details';
+    leafDetails.textContent = 'Leaf ' + result.leaf.name + ' (' + result.leaf.octal + '): reachable=' + result.leaf.reachable + ', read=' + result.leaf.read + ', write=' + result.leaf.write + ', execute=' + result.leaf.execute + (result.leaf.suid ? ', SUID' : '') + (result.leaf.sgid ? ', SGID' : '');
+    card.appendChild(leafDetails);
+
+    elements.pathLabSummary.appendChild(card);
+  }
+
+  function renderPathLabCommands() {
+    elements.pathLabCommands.textContent = '';
+    const preset = engine.pathTraversalPresetById(pathLabState.presetId);
+    if (!preset || !pathLabState.segments) return;
+
+    let commands;
+    try {
+      commands = engine.pathHardeningCommands(pathLabState.segments, preset.hardenedSegments);
+    } catch (error) {
+      return;
+    }
+
+    if (commands.length === 0) {
+      const note = document.createElement('p');
+      note.className = 'path-lab-commands-note';
+      note.textContent = 'All segments already match the hardened modes.';
+      elements.pathLabCommands.appendChild(note);
+      elements.pathLabHardenButton.disabled = true;
+      elements.pathLabHardenButton.textContent = 'Already Hardened';
+      return;
+    }
+
+    elements.pathLabHardenButton.disabled = false;
+    elements.pathLabHardenButton.textContent = 'Apply Hardened Fix';
+
+    const heading = document.createElement('h3');
+    heading.className = 'path-lab-commands-heading';
+    heading.textContent = 'Hardening commands';
+    elements.pathLabCommands.appendChild(heading);
+
+    for (const cmd of commands) {
+      const card = document.createElement('div');
+      card.className = 'command-card path-lab-command-card';
+      const code = document.createElement('code');
+      code.textContent = cmd.octal;
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'button button-quiet';
+      copyBtn.textContent = 'Copy';
+      copyBtn.setAttribute('data-path-cmd', cmd.octal);
+      copyBtn.setAttribute('aria-label', 'Copy command ' + cmd.octal);
+      card.appendChild(code);
+      card.appendChild(copyBtn);
+      elements.pathLabCommands.appendChild(card);
+    }
+  }
+
+  function renderPathLab() {
+    if (!pathLabState.segments) return;
+    let result;
+    try {
+      result = engine.evaluatePathTraversal(pathLabState.segments, pathLabState.actor);
+    } catch (error) {
+      setError(elements.pathLabError, error.message);
+      return;
+    }
+    setError(elements.pathLabError, '');
+    renderPathLabPresets();
+    renderPathLabSegments();
+    renderPathLabDiagram(result);
+    renderPathLabSummary(result);
+    renderPathLabCommands();
+    elements.pathLabUndoButton.disabled = pathLabState.undoStack.length === 0;
+    const actorInput = document.querySelector('input[name="pathLabActor"][value="' + pathLabState.actor + '"]');
+    if (actorInput) actorInput.checked = true;
   }
 
   function simulateDiff() {
@@ -1160,6 +1510,74 @@
     });
     elements.diffApplyButton.addEventListener('click', applyDiffToWorkbench);
     elements.diffUndoButton.addEventListener('click', undoDiff);
+
+    elements.pathLabPresetRow.addEventListener('click', function onPathPresetClick(event) {
+      const button = event.target.closest('[data-path-preset-id]');
+      if (!button) return;
+      const presetId = button.getAttribute('data-path-preset-id');
+      const preset = engine.pathTraversalPresetById(presetId);
+      if (!preset) return;
+      pathLabState.presetId = presetId;
+      resetPathLabSegments();
+      renderPathLab();
+      announce(preset.title + ' loaded.');
+      showToast(preset.title + ' loaded.');
+    });
+
+    document.querySelectorAll('input[name="pathLabActor"]').forEach(function bindPathActor(input) {
+      input.addEventListener('change', function onPathActorChange() {
+        if (!input.checked) return;
+        pathLabState.actor = input.value;
+        renderPathLab();
+        announce('Acting principal is now ' + input.value + '.');
+      });
+    });
+
+    elements.pathLabSegments.addEventListener('input', function onPathSegmentInput(event) {
+      const input = event.target.closest('[data-path-segment-index]');
+      if (!input) return;
+      const index = Number(input.getAttribute('data-path-segment-index'));
+      const text = input.value.trim();
+      try {
+        const mode = engine.parseOctalMode(text, 'segment mode');
+        pathLabState.segments[index].mode = mode;
+        pathLabState.hardenedApplied = false;
+        setError(elements.pathLabError, '');
+        renderPathLab();
+      } catch (error) {
+        setError(elements.pathLabError, error.message);
+      }
+    });
+
+    elements.pathLabHardenButton.addEventListener('click', function applyPathHardening() {
+      const preset = engine.pathTraversalPresetById(pathLabState.presetId);
+      if (!preset || !pathLabState.segments) return;
+      pathLabState.undoStack.push(pathLabState.segments.map(function copySegment(segment) {
+        return { name: segment.name, mode: segment.mode, objectType: segment.objectType };
+      }));
+      pathLabState.segments = preset.hardenedSegments.map(function copySegment(segment) {
+        return { name: segment.name, mode: segment.mode, objectType: segment.objectType };
+      });
+      pathLabState.hardenedApplied = true;
+      renderPathLab();
+      announce('Hardened fix applied.');
+      showToast('Hardened fix applied. Undo available.');
+    });
+
+    elements.pathLabUndoButton.addEventListener('click', function undoPathHardening() {
+      if (pathLabState.undoStack.length === 0) return;
+      pathLabState.segments = pathLabState.undoStack.pop();
+      pathLabState.hardenedApplied = false;
+      renderPathLab();
+      announce('Hardened fix undone.');
+      showToast('Hardened fix undone.');
+    });
+
+    elements.pathLabCommands.addEventListener('click', function onPathCmdCopy(event) {
+      const button = event.target.closest('[data-path-cmd]');
+      if (!button) return;
+      copyText(button.getAttribute('data-path-cmd'), 'Command copied.');
+    });
   }
 
   function registerServiceWorker() {

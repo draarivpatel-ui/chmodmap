@@ -1336,7 +1336,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v9'"));
+  ok(sw.includes("CACHE_PREFIX + 'v10'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
@@ -1346,9 +1346,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v9 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v10 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v9'"));
+  ok(source.includes("CACHE_PREFIX + 'v10'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1388,7 +1388,7 @@ test('service worker scopes all cache reads to chmodmap-v9 with ignoreSearch and
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
-      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'other-app-v1']),
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'other-app-v1']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -1414,10 +1414,10 @@ test('service worker scopes all cache reads to chmodmap-v9 with ignoreSearch and
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v9 ./index.html', indexResponse);
+  store.set('chmodmap-v10 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1432,7 +1432,7 @@ test('service worker scopes all cache reads to chmodmap-v9 with ignoreSearch and
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v9');
+  equal(putCalls[0].cache, 'chmodmap-v10');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1447,15 +1447,15 @@ test('service worker scopes all cache reads to chmodmap-v9 with ignoreSearch and
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v9');
+  equal(assetMatch.cache, 'chmodmap-v10');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v9');
+  equal(navMatch.cache, 'chmodmap-v10');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v9'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v10'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2123,16 +2123,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v9 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v10 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v9'"));
-  equal(source.includes("CACHE_PREFIX + 'v8'"), false);
+  ok(source.includes("CACHE_PREFIX + 'v10'"));
+  equal(source.includes("CACHE_PREFIX + 'v9'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v9 activation deletes older chmodmap caches only', async () => {
+test('service worker v10 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2147,7 +2147,7 @@ test('service worker v9 activation deletes older chmodmap caches only', async ()
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve({ addAll: () => Promise.resolve(), match: () => Promise.resolve(null), put: () => Promise.resolve() }); },
-      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'other-app-v1', 'random-cache']),
+      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'other-app-v1', 'random-cache']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -2162,8 +2162,8 @@ test('service worker v9 activation deletes older chmodmap caches only', async ()
   equal(activateWaits.length, 1);
   await activateWaits[0];
 
-  deepEqual(deletedKeys.sort(), ['chmodmap-v7', 'chmodmap-v8']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v9'));
+  deepEqual(deletedKeys.sort(), ['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
+  ok(openedCaches.every((name) => name === 'chmodmap-v10'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -2338,6 +2338,336 @@ test('standalone h1 with no eyebrow, tagline, or kicker', () => {
   ok(h1Match);
   equal(h1Match[1].trim(), 'ChmodMap');
   equal(/class="[^"]*(eyebrow|kicker|tagline)/i.test(html), false);
+});
+
+test('path traversal: missing ancestor +x blocks read/write/exec even on 0777 leaf', () => {
+  const segments = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'srv', mode: 0o755, objectType: 'directory' },
+    { name: 'uploads', mode: 0o700, objectType: 'directory' },
+    { name: 'runner.sh', mode: 0o777, objectType: 'file' }
+  ];
+  const result = engine.evaluatePathTraversal(segments, 'other');
+  equal(result.blocked, true);
+  equal(result.blockedHopIndex, 2);
+  equal(result.leaf.reachable, false);
+  equal(result.leaf.read, false);
+  equal(result.leaf.write, false);
+  equal(result.leaf.execute, false);
+  equal(result.overall, 'blocked');
+  ok(result.summary.includes('BLOCKED'));
+  ok(result.summary.includes('uploads'));
+  ok(result.summary.includes('0700'));
+
+  const ownerResult = engine.evaluatePathTraversal(segments, 'owner');
+  equal(ownerResult.blocked, false);
+  equal(ownerResult.leaf.reachable, true);
+  equal(ownerResult.leaf.read, true);
+  equal(ownerResult.leaf.write, true);
+  equal(ownerResult.leaf.execute, true);
+});
+
+test('path traversal: non-sticky 0777 parent allows other to unlink 0600 leaf, sticky 1777 blocks it', () => {
+  const nonSticky = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'tmp', mode: 0o1777, objectType: 'directory' },
+    { name: 'shared', mode: 0o777, objectType: 'directory' },
+    { name: 'job.conf', mode: 0o600, objectType: 'file' }
+  ];
+  const result = engine.evaluatePathTraversal(nonSticky, 'other');
+  equal(result.blocked, false);
+  equal(result.hijack.canUnlink, true);
+  equal(result.hijack.parentSticky, false);
+  equal(result.hijack.status, 'hijack-risk');
+  equal(result.overall, 'hijack-risk');
+  ok(result.summary.includes('HIJACK RISK'));
+  ok(result.summary.includes('0600'));
+
+  const sticky = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'tmp', mode: 0o1777, objectType: 'directory' },
+    { name: 'shared', mode: 0o1777, objectType: 'directory' },
+    { name: 'job.conf', mode: 0o600, objectType: 'file' }
+  ];
+  const stickyResult = engine.evaluatePathTraversal(sticky, 'other');
+  equal(stickyResult.blocked, false);
+  equal(stickyResult.hijack.canUnlink, false);
+  equal(stickyResult.hijack.parentSticky, true);
+  equal(stickyResult.hijack.status, 'pass');
+  equal(stickyResult.overall, 'pass');
+
+  const ownerResult = engine.evaluatePathTraversal(sticky, 'owner');
+  equal(ownerResult.hijack.canUnlink, true);
+});
+
+test('path traversal: setuid and world-writable escalation flags are detected', () => {
+  const setuidWritable = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'usr', mode: 0o755, objectType: 'directory' },
+    { name: 'bin', mode: 0o755, objectType: 'directory' },
+    { name: 'helper', mode: 0o4777, objectType: 'file' }
+  ];
+  const result = engine.evaluatePathTraversal(setuidWritable, 'other');
+  ok(result.escalationFlags.includes('setuid-writable'));
+  equal(result.overall, 'hijack-risk');
+
+  const setgidWritable = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'usr', mode: 0o755, objectType: 'directory' },
+    { name: 'bin', mode: 0o755, objectType: 'directory' },
+    { name: 'helper', mode: 0o2777, objectType: 'file' }
+  ];
+  const sgidResult = engine.evaluatePathTraversal(setgidWritable, 'group');
+  ok(sgidResult.escalationFlags.includes('setgid-writable'));
+
+  const safeSetuid = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'usr', mode: 0o755, objectType: 'directory' },
+    { name: 'bin', mode: 0o755, objectType: 'directory' },
+    { name: 'helper', mode: 0o4755, objectType: 'file' }
+  ];
+  const safeResult = engine.evaluatePathTraversal(safeSetuid, 'other');
+  equal(safeResult.escalationFlags.includes('setuid-writable'), false);
+});
+
+test('path traversal: all 5 presets produce correct before and after hardening results', () => {
+  equal(engine.PATH_TRAVERSAL_PRESETS.length, 5);
+
+  const expected = {
+    'ssh-key-leaky': {
+      before: { owner: 'pass', group: 'exposed', other: 'exposed' },
+      after: { owner: 'pass', group: 'blocked', other: 'blocked' }
+    },
+    'tmp-shared-hijack': {
+      before: { owner: 'pass', group: 'hijack-risk', other: 'hijack-risk' },
+      after: { owner: 'pass', group: 'pass', other: 'pass' }
+    },
+    'www-env-secrets': {
+      before: { owner: 'pass', group: 'exposed', other: 'exposed' },
+      after: { owner: 'pass', group: 'exposed', other: 'blocked' }
+    },
+    'cron-backup-escalation': {
+      before: { owner: 'pass', group: 'hijack-risk', other: 'exposed' },
+      after: { owner: 'pass', group: 'exposed', other: 'exposed' }
+    },
+    'uploads-traverse-blocked': {
+      before: { owner: 'pass', group: 'blocked', other: 'blocked' },
+      after: { owner: 'pass', group: 'blocked', other: 'blocked' }
+    }
+  };
+
+  for (const preset of engine.PATH_TRAVERSAL_PRESETS) {
+    const exp = expected[preset.id];
+    ok(exp, 'missing expectation for ' + preset.id);
+    for (const actor of ['owner', 'group', 'other']) {
+      const before = engine.evaluatePathTraversal(preset.segments, actor);
+      const after = engine.evaluatePathTraversal(preset.hardenedSegments, actor);
+      equal(before.overall, exp.before[actor], preset.id + ' before ' + actor);
+      equal(after.overall, exp.after[actor], preset.id + ' after ' + actor);
+    }
+  }
+});
+
+test('path traversal: preset lookup and hardening commands are exact', () => {
+  const preset = engine.pathTraversalPresetById('ssh-key-leaky');
+  ok(preset !== null);
+  equal(preset.path, '~/.ssh/id_ed25519');
+  equal(preset.segments.length, 3);
+  equal(preset.hardenedSegments.length, 3);
+  equal(preset.segments[1].mode, 0o755);
+  equal(preset.hardenedSegments[1].mode, 0o700);
+  equal(preset.segments[2].mode, 0o644);
+  equal(preset.hardenedSegments[2].mode, 0o600);
+
+  equal(engine.pathTraversalPresetById('nonexistent'), null);
+
+  const hardened = engine.hardenedPathSegments('ssh-key-leaky');
+  equal(hardened.length, 3);
+  equal(hardened[1].mode, 0o700);
+  equal(hardened[2].mode, 0o600);
+
+  const commands = engine.pathHardeningCommands(preset.segments, preset.hardenedSegments);
+  equal(commands.length, 2);
+  ok(commands[0].octal.includes('0700'));
+  ok(commands[0].octal.includes('.ssh'));
+  ok(commands[1].octal.includes('0600'));
+  ok(commands[1].octal.includes('id_ed25519'));
+
+  const tmpPreset = engine.pathTraversalPresetById('tmp-shared-hijack');
+  const tmpCommands = engine.pathHardeningCommands(tmpPreset.segments, tmpPreset.hardenedSegments);
+  equal(tmpCommands.length, 1);
+  ok(tmpCommands[0].octal.includes('1777'));
+  ok(tmpCommands[0].octal.includes('/tmp/shared'));
+});
+
+test('path traversal: input validation rejects malformed segments and actors', () => {
+  throws(() => engine.evaluatePathTraversal([], 'other'));
+  throws(() => engine.evaluatePathTraversal([{ name: 'a', mode: 0o755, objectType: 'directory' }], 'other'));
+  throws(() => engine.evaluatePathTraversal([{ name: '', mode: 0o755, objectType: 'directory' }, { name: 'b', mode: 0o644, objectType: 'file' }], 'other'));
+  throws(() => engine.evaluatePathTraversal([{ name: 'a', mode: 0o10000, objectType: 'directory' }, { name: 'b', mode: 0o644, objectType: 'file' }], 'other'));
+  throws(() => engine.evaluatePathTraversal([{ name: 'a', mode: 0o755, objectType: 'directory' }, { name: 'b', mode: 0o644, objectType: 'file' }], 'root'));
+  throws(() => engine.evaluatePathTraversal([{ name: 'a', mode: 0o755, objectType: 'directory' }, { name: 'b', mode: 0o644, objectType: 'file' }], 'invalid'));
+  throws(() => engine.hardenedPathSegments('nonexistent'));
+});
+
+test('path traversal: empirical cross-check against known POSIX semantics', () => {
+  // Verify the engine matches documented POSIX behavior for traverse and sticky-bit rules.
+  // A 0700 directory blocks all non-owner traverse regardless of leaf mode.
+  const blockedSegments = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'home', mode: 0o755, objectType: 'directory' },
+    { name: 'user', mode: 0o700, objectType: 'directory' },
+    { name: 'secret', mode: 0o777, objectType: 'file' }
+  ];
+  for (const actor of ['group', 'other']) {
+    const result = engine.evaluatePathTraversal(blockedSegments, actor);
+    equal(result.blocked, true, actor + ' should be blocked by 0700 ancestor');
+    equal(result.leaf.reachable, false);
+    equal(result.leaf.read, false);
+    equal(result.leaf.write, false);
+    equal(result.leaf.execute, false);
+  }
+  const ownerResult = engine.evaluatePathTraversal(blockedSegments, 'owner');
+  equal(ownerResult.blocked, false);
+  equal(ownerResult.leaf.read, true);
+  equal(ownerResult.leaf.write, true);
+  equal(ownerResult.leaf.execute, true);
+
+  // A non-sticky 0777 parent allows unlink regardless of leaf mode (POSIX: write+execute on parent permits delete).
+  const hijackSegments = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'tmp', mode: 0o1777, objectType: 'directory' },
+    { name: 'shared', mode: 0o777, objectType: 'directory' },
+    { name: 'file', mode: 0o600, objectType: 'file' }
+  ];
+  const hijackResult = engine.evaluatePathTraversal(hijackSegments, 'other');
+  equal(hijackResult.hijack.canUnlink, true);
+  equal(hijackResult.overall, 'hijack-risk');
+
+  // Sticky 1777 parent blocks non-owner unlink (POSIX: sticky restricts delete to file owner, dir owner, root).
+  const stickySegments = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'tmp', mode: 0o1777, objectType: 'directory' },
+    { name: 'shared', mode: 0o1777, objectType: 'directory' },
+    { name: 'file', mode: 0o600, objectType: 'file' }
+  ];
+  const stickyResult = engine.evaluatePathTraversal(stickySegments, 'other');
+  equal(stickyResult.hijack.canUnlink, false);
+  equal(stickyResult.hijack.parentSticky, true);
+  equal(stickyResult.overall, 'pass');
+
+  // Owner can always unlink their own files even in a sticky directory.
+  const stickyOwnerResult = engine.evaluatePathTraversal(stickySegments, 'owner');
+  equal(stickyOwnerResult.hijack.canUnlink, true);
+
+  // A 0644 leaf inside a 0700 directory is unreachable by other despite the world-readable leaf mode.
+  const mythSegments = [
+    { name: '/', mode: 0o755, objectType: 'directory' },
+    { name: 'srv', mode: 0o755, objectType: 'directory' },
+    { name: 'uploads', mode: 0o700, objectType: 'directory' },
+    { name: 'runner.sh', mode: 0o644, objectType: 'file' }
+  ];
+  const mythResult = engine.evaluatePathTraversal(mythSegments, 'other');
+  equal(mythResult.blocked, true);
+  equal(mythResult.leaf.read, false);
+  ok(mythResult.summary.includes('0700'));
+});
+
+test('path traversal lab UI elements exist in index.html and are wired in app.js', () => {
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('src/app.js');
+
+  for (const id of [
+    'pathLabPanel', 'pathLabPresetRow', 'pathLabSegments', 'pathLabDiagram',
+    'pathLabSummary', 'pathLabCommands', 'pathLabError',
+    'pathLabHardenButton', 'pathLabUndoButton'
+  ]) {
+    ok(html.includes('id="' + id + '"'), 'index.html missing #' + id);
+    ok(app.includes("byId('" + id + "')"), 'app.js missing byId for ' + id);
+  }
+
+  ok(html.includes('name="pathLabActor"'));
+  ok(app.includes("querySelectorAll('input[name=\"pathLabActor\"]')"));
+  ok(app.includes('renderPathLab'));
+  ok(app.includes('evaluatePathTraversal'));
+  ok(app.includes('pathHardeningCommands'));
+  ok(app.includes('PATH_TRAVERSAL_PRESETS'));
+});
+
+test('path traversal lab rendering uses createElement and textContent, never innerHTML with user data', () => {
+  const app = readProjectFile('src/app.js');
+  const pathLabStart = app.indexOf('function renderPathLabPresets');
+  const pathLabEnd = app.indexOf('function simulateDiff');
+  ok(pathLabStart !== -1);
+  ok(pathLabEnd !== -1);
+  const pathLabCode = app.slice(pathLabStart, pathLabEnd);
+  equal(pathLabCode.includes('innerHTML'), false, 'path lab code must not use innerHTML');
+  ok(pathLabCode.includes('createElement'));
+  ok(pathLabCode.includes('createElementNS'));
+  ok(pathLabCode.includes('textContent'));
+});
+
+test('path traversal lab CSS classes exist for all rendered elements', () => {
+  const css = readProjectFile('styles.css');
+  for (const cls of [
+    'path-lab-preset-row', 'path-lab-preset-button', 'path-lab-segments',
+    'path-lab-segment-row', 'path-lab-segment-input', 'path-lab-diagram',
+    'path-node-rect', 'path-node-name', 'path-node-mode', 'path-node-badge',
+    'path-badge-pass', 'path-badge-blocked', 'path-badge-hijack', 'path-badge-exposed',
+    'path-badge-text', 'path-arrow', 'path-lab-summary', 'path-lab-summary-card',
+    'path-summary-pass', 'path-summary-blocked', 'path-summary-hijack-risk', 'path-summary-exposed',
+    'path-summary-badge', 'path-lab-myth', 'path-lab-lesson', 'path-lab-leaf-details',
+    'path-lab-commands', 'path-lab-command-card'
+  ]) {
+    ok(css.includes('.' + cls), 'styles.css missing .' + cls);
+  }
+});
+
+test('path traversal lab preset buttons and inputs meet 44px minimum touch target', () => {
+  const css = readProjectFile('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(/\.path-lab-preset-button\s*\{[^}]*min-height:\s*44px/.test(css), 'path-lab-preset-button needs min-height: 44px');
+  ok(/\.path-lab-segment-input\s*\{[^}]*min-height:\s*44px/.test(css), 'path-lab-segment-input needs min-height: 44px');
+  ok(/\.path-lab-actions \.button\s*\{[^}]*min-height:\s*44px/.test(css), 'path-lab-actions .button needs min-height: 44px at mobile');
+});
+
+test('path traversal lab print styles hide interactive controls and show audit summary', () => {
+  const css = readProjectFile('styles.css');
+  const printStart = css.indexOf('@media print');
+  ok(printStart !== -1);
+  const printCss = css.slice(printStart);
+  ok(printCss.includes('#pathLabPresetRow'));
+  ok(printCss.includes('.path-lab-controls'));
+  ok(printCss.includes('.path-lab-actions'));
+  ok(printCss.includes('.path-lab-segment-input'));
+  ok(printCss.includes('.path-lab-diagram'));
+  ok(printCss.includes('.path-lab-summary-card'));
+});
+
+test('path traversal lab responsive rules exist for mobile viewports', () => {
+  const css = readProjectFile('styles.css');
+  const mobile780 = css.indexOf('@media (max-width: 780px)');
+  ok(mobile780 !== -1);
+  const afterMobile = css.slice(mobile780);
+  ok(afterMobile.includes('.path-lab-preset-row'));
+  ok(afterMobile.includes('.path-lab-segment-row'));
+  const mobile430 = css.indexOf('@media (max-width: 430px)');
+  ok(mobile430 !== -1);
+  const after430 = css.slice(mobile430);
+  ok(after430.includes('.path-lab-diagram'));
+  ok(after430.includes('.path-lab-actions'));
+});
+
+test('path traversal engine exports are present and frozen', () => {
+  ok(typeof engine.evaluatePathTraversal === 'function');
+  ok(typeof engine.pathTraversalPresetById === 'function');
+  ok(typeof engine.hardenedPathSegments === 'function');
+  ok(typeof engine.pathHardeningCommands === 'function');
+  ok(typeof engine.normalizePathSegments === 'function');
+  ok(typeof engine.normalizePathActor === 'function');
+  ok(typeof engine.pathActorClassName === 'function');
+  ok(Array.isArray(engine.PATH_TRAVERSAL_PRESETS));
+  ok(Object.isFrozen(engine.PATH_TRAVERSAL_PRESETS));
+  deepEqual(engine.PATH_ACTORS, ['owner', 'group', 'other']);
 });
 
 test('assertion budget is satisfied', () => {

@@ -224,6 +224,9 @@ h3 {
 }
 
 .quick-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
   border: 1px solid transparent;
   border-radius: 999px;
   color: var(--muted);
@@ -1249,11 +1252,11 @@ tbody tr + tr {
 
 @media (max-width: 780px) {
   .umask-diagram {
-    overflow-x: visible;
+    overflow-x: auto;
   }
 
   .umask-diagram svg {
-    min-width: 0;
+    min-width: 400px;
   }
 
   .access-table,
@@ -1332,11 +1335,17 @@ tbody tr + tr {
   }
 
   .quick-nav {
+    flex-wrap: wrap;
     gap: 0.15rem;
+    overflow-x: visible;
   }
 
   .quick-nav a {
     padding-inline: 0.5rem;
+  }
+
+  .bit-table {
+    min-width: 0;
   }
 
   .brand-mark {
@@ -1365,10 +1374,6 @@ tbody tr + tr {
 
   .audit-risk-list .severity-token {
     justify-self: start;
-  }
-
-  .bit-table {
-    min-width: 340px;
   }
 
   th,
@@ -1731,6 +1736,393 @@ tbody tr + tr {
   }
 }
 
+/* Path-Traversal & Attack-Path Lab */
+
+.path-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.path-lab-preset-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.55rem;
+  margin-block: 0.75rem;
+}
+
+.path-lab-preset-button {
+  min-height: 44px;
+}
+
+.path-lab-controls {
+  margin-block: 0.75rem;
+}
+
+.path-lab-controls .segmented-control {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 420px;
+}
+
+.path-lab-segments {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.path-lab-segment-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem minmax(0, auto);
+  gap: 0.6rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  padding: 0.5rem 0.65rem;
+}
+
+.path-lab-segment-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.path-lab-segment-name {
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-lab-segment-type {
+  color: var(--subtle);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.path-lab-segment-input {
+  min-height: 44px;
+  text-align: center;
+  font-family: var(--font-code);
+  font-weight: 700;
+}
+
+.path-lab-segment-ls {
+  color: var(--muted);
+  font-family: var(--font-code);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.path-lab-diagram {
+  margin-block: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.75rem;
+}
+
+.path-lab-diagram svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  min-width: 0;
+}
+
+.path-node-rect {
+  stroke-width: 2;
+}
+
+.path-node-dir {
+  fill: var(--surface-strong);
+  stroke: var(--line-strong);
+}
+
+.path-node-leaf {
+  fill: var(--surface-strong);
+  stroke: var(--accent-strong);
+}
+
+.path-node-pass {
+  stroke: var(--allow);
+}
+
+.path-node-blocked {
+  stroke: var(--deny);
+  stroke-dasharray: 6 3;
+}
+
+.path-node-hijack-risk {
+  stroke: var(--amber);
+  stroke-width: 3;
+}
+
+.path-node-exposed {
+  stroke: var(--warning);
+  stroke-width: 3;
+}
+
+.path-node-name {
+  fill: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.path-node-mode {
+  fill: var(--muted);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.path-node-badge rect {
+  stroke-width: 1;
+}
+
+.path-badge-pass rect {
+  fill: var(--allow);
+  stroke: var(--allow);
+}
+
+.path-badge-blocked rect {
+  fill: var(--deny);
+  stroke: var(--deny);
+}
+
+.path-badge-hijack rect {
+  fill: var(--amber);
+  stroke: var(--amber);
+}
+
+.path-badge-exposed rect {
+  fill: var(--warning);
+  stroke: var(--warning);
+}
+
+.path-badge-text {
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+.path-badge-pass .path-badge-text {
+  fill: #052018;
+}
+
+.path-badge-blocked .path-badge-text {
+  fill: #2a0a10;
+}
+
+.path-badge-hijack .path-badge-text {
+  fill: #1a1005;
+}
+
+.path-badge-exposed .path-badge-text {
+  fill: #1a1005;
+}
+
+[data-theme="light"] .path-badge-pass .path-badge-text {
+  fill: #ffffff;
+}
+
+[data-theme="light"] .path-badge-blocked .path-badge-text {
+  fill: #ffffff;
+}
+
+[data-theme="light"] .path-badge-hijack .path-badge-text {
+  fill: #ffffff;
+}
+
+[data-theme="light"] .path-badge-exposed .path-badge-text {
+  fill: #ffffff;
+}
+
+.path-arrow {
+  stroke: var(--line-strong);
+  stroke-width: 2;
+}
+
+.path-arrowhead {
+  fill: var(--line-strong);
+}
+
+.path-lab-summary {
+  margin-block: 0.75rem;
+}
+
+.path-lab-summary-card {
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.85rem 1rem;
+}
+
+.path-summary-pass {
+  border-left-color: var(--allow);
+}
+
+.path-summary-blocked {
+  border-left-color: var(--deny);
+}
+
+.path-summary-hijack-risk {
+  border-left-color: var(--amber);
+}
+
+.path-summary-exposed {
+  border-left-color: var(--warning);
+}
+
+.path-lab-summary-heading {
+  margin: 0 0 0.4rem;
+  color: var(--text-strong);
+  font-size: 0.95rem;
+}
+
+.path-lab-summary-status {
+  margin: 0.3rem 0;
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.path-summary-badge {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+.path-summary-badge.path-badge-pass {
+  background: var(--allow);
+  color: #052018;
+}
+
+.path-summary-badge.path-badge-blocked {
+  background: var(--deny);
+  color: #2a0a10;
+}
+
+.path-summary-badge.path-badge-hijack {
+  background: var(--amber);
+  color: #1a1005;
+}
+
+.path-summary-badge.path-badge-exposed {
+  background: var(--warning);
+  color: #1a1005;
+}
+
+[data-theme="light"] .path-summary-badge.path-badge-pass {
+  color: #ffffff;
+}
+
+[data-theme="light"] .path-summary-badge.path-badge-blocked {
+  color: #ffffff;
+}
+
+[data-theme="light"] .path-summary-badge.path-badge-hijack {
+  color: #ffffff;
+}
+
+[data-theme="light"] .path-summary-badge.path-badge-exposed {
+  color: #ffffff;
+}
+
+.path-lab-myth,
+.path-lab-lesson {
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.path-lab-myth strong,
+.path-lab-lesson strong {
+  color: var(--text-strong);
+}
+
+.path-lab-leaf-details {
+  margin: 0.5rem 0 0;
+  border-top: 1px solid var(--line);
+  color: var(--subtle);
+  padding-top: 0.5rem;
+  font-family: var(--font-code);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.path-lab-commands {
+  margin-block: 0.75rem;
+}
+
+.path-lab-commands-heading {
+  margin: 0 0 0.5rem;
+  color: var(--text-strong);
+  font-size: 0.9rem;
+}
+
+.path-lab-command-card {
+  margin-block: 0.35rem;
+}
+
+.path-lab-commands-note {
+  margin: 0.35rem 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+@media (max-width: 780px) {
+  .path-lab-preset-row {
+    grid-template-columns: 1fr;
+  }
+
+  .path-lab-segment-row {
+    grid-template-columns: 1fr;
+    gap: 0.35rem;
+  }
+
+  .path-lab-segment-input {
+    width: 100%;
+  }
+
+  .path-lab-segment-ls {
+    white-space: normal;
+  }
+
+  .path-lab-controls .segmented-control {
+    max-width: none;
+  }
+}
+
+@media (max-width: 430px) {
+  .path-lab-diagram {
+    padding: 0.5rem;
+  }
+
+  .path-lab-actions {
+    width: 100%;
+  }
+
+  .path-lab-actions .button {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
 @media print {
   :root,
   [data-theme="light"],
@@ -1774,6 +2166,11 @@ tbody tr + tr {
   #diffSimulateButton,
   #diffPresetRow,
   .diff-actions,
+  #pathLabPresetRow,
+  .path-lab-controls,
+  .path-lab-actions,
+  .path-lab-segment-input,
+  .path-lab-commands .button,
   .restore-box,
   .button,
   .toast,
@@ -1809,14 +2206,25 @@ tbody tr + tr {
   }
 
   .table-frame,
-  .umask-diagram {
+  .umask-diagram,
+  .path-lab-diagram {
     overflow: visible;
   }
 
   .access-table,
   .bit-table,
-  .umask-diagram svg {
+  .umask-diagram svg,
+  .path-lab-diagram svg {
     min-width: 0;
+  }
+
+  .path-lab-segment-row {
+    border-color: #999999;
+  }
+
+  .path-lab-summary-card {
+    border-color: #777777;
+    break-inside: avoid;
   }
 
   .access-reason {

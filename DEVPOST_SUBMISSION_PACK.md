@@ -9,11 +9,11 @@ POSIX permission bits are small, but the rules around them are not. Owner-class 
 
 ## What it does
 
-ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON. Version 4 adds an interactive umask default-creation simulator with presets and custom input, zero-backend shareable permission links via validated URL hashes, and an ink-friendly print remediation sheet. Version 5 adds an interactive chmod clause-by-clause permission diff and access-delta simulator: enter any symbolic clause, octal mode, or full chmod command to see exact before-after octal, ls -l string, and 12-bit binary diff with per-bit added/removed highlighting, principal access delta across owner/group/other/root, immediate security impact verdicts for newly introduced risks, and one-click Apply with Undo.
+ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON. Version 4 adds an interactive umask default-creation simulator with presets and custom input, zero-backend shareable permission links via validated URL hashes, and an ink-friendly print remediation sheet. Version 5 adds an interactive chmod clause-by-clause permission diff and access-delta simulator: enter any symbolic clause, octal mode, or full chmod command to see exact before-after octal, ls -l string, and 12-bit binary diff with per-bit added/removed highlighting, principal access delta across owner/group/other/root, immediate security impact verdicts for newly introduced risks, and one-click Apply with Undo. Version 6 adds an interactive Path-Traversal & Attack-Path Lab with 5 realistic Linux security presets: edit any path segment's octal mode, switch the acting principal, and see a pure-DOM SVG flow diagram with per-hop PASS/BLOCKED/HIJACK RISK/EXPOSED badges and exact POSIX reasons. The engine evaluates every ancestor directory's +x traverse bit, the parent's +w with sticky-bit unlink protection, and the leaf's r/w/x plus setuid/setgid bits. One-click Apply Hardened Fix with Undo and copyable chmod commands.
 
 ## How it was built
 
-The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v9` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
+The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v10` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, accessibility contracts, and multi-hop POSIX path traversal semantics.
 
 ## Challenges
 
@@ -37,13 +37,13 @@ The project is a static site with zero dependencies and no build step: semantic 
 ## What's next
 
 - More ls listing formats and localization-aware date parsing.
-- ACL and parent-directory awareness in the security ruleset.
+- ACL awareness in the security ruleset.
 - Additional export targets and more starter presets.
 
 ## Verification
 
-- `npm test`: 109 tests, all passing, 65284 assertions.
+- `npm test`: 123 tests, all passing, 65495 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
-- Clean-room headless Chromium CDP verification across 6 configurations (320x640, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live diff/simulate/apply/undo round-trip verified, active `chmodmap-v9` service worker cache confirmed.
+- Clean-room headless Chromium CDP verification across 6 configurations (320x640, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live preset switches + Apply Hardened Fix + Undo round-trip verified, active `chmodmap-v10` service worker cache confirmed with offline reload.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.

@@ -1646,6 +1646,354 @@
     });
   }
 
+  const PATH_ACTORS = Object.freeze(['owner', 'group', 'other']);
+  const PATH_ACTOR_LABELS = Object.freeze({
+    owner: 'owner',
+    group: 'group',
+    other: 'other'
+  });
+
+  function normalizePathActor(actor) {
+    invariant(PATH_ACTORS.includes(actor), 'path actor must be owner, group, or other');
+    return actor;
+  }
+
+  function pathActorClassName(actor) {
+    const normalized = normalizePathActor(actor);
+    if (normalized === 'owner') return 'user';
+    if (normalized === 'group') return 'group';
+    return 'other';
+  }
+
+  function normalizePathSegment(segment, index, isLeaf) {
+    invariant(segment && typeof segment === 'object' && !Array.isArray(segment), 'path segment ' + index + ' must be an object');
+    invariant(typeof segment.name === 'string' && segment.name.length > 0, 'path segment ' + index + ' needs a non-empty name');
+    const mode = validateModeInteger(segment.mode, 'path segment ' + index + ' mode');
+    const objectType = normalizeObjectType(segment.objectType || (isLeaf ? 'file' : 'directory'));
+    return Object.freeze({ name: segment.name.slice(0, 240), mode, objectType });
+  }
+
+  function normalizePathSegments(segmentsInput) {
+    invariant(Array.isArray(segmentsInput), 'path segments must be an array');
+    invariant(segmentsInput.length >= 2, 'path needs at least one directory and one leaf file');
+    invariant(segmentsInput.length <= 16, 'path supports at most 16 segments');
+    return Object.freeze(segmentsInput.map(function normalizeSegment(segment, index) {
+      const isLeaf = index === segmentsInput.length - 1;
+      return normalizePathSegment(segment, index, isLeaf);
+    }));
+  }
+
+  // Evaluates multi-hop POSIX path traversal for one actor across owner, group, or other.
+  // Checks every ancestor directory +x traverse bit, the parent directory +w with sticky-bit
+  // 01000 unlink/rename protection, and the leaf file r/w/x plus setuid/setgid bits.
+  function evaluatePathTraversal(segmentsInput, actorInput) {
+    const segments = normalizePathSegments(segmentsInput);
+    const actor = normalizePathActor(actorInput);
+    const className = pathActorClassName(actor);
+    const classLabel = PATH_ACTOR_LABELS[actor];
+    const leafIndex = segments.length - 1;
+    const parentIndex = leafIndex - 1;
+
+    const hops = [];
+    let blocked = false;
+    let blockedHopIndex = -1;
+    let blockedReason = '';
+
+    for (let index = 0; index < leafIndex; index += 1) {
+      const segment = segments[index];
+      const mode = segment.mode;
+      const canTraverse = (mode & CLASS_BITS[className].execute) !== 0;
+      const canRead = (mode & CLASS_BITS[className].read) !== 0;
+      const canWrite = (mode & CLASS_BITS[className].write) !== 0;
+      const sticky = (mode & STICKY_BIT) !== 0;
+      if (!canTraverse && !blocked) {
+        blocked = true;
+        blockedHopIndex = index;
+        blockedReason = classLabel + ' lacks +x traverse on ancestor "' + segment.name + '" (' + formatOctal(mode) + '), so the leaf is unreachable regardless of its own mode';
+      }
+      hops.push(Object.freeze({
+        index,
+        name: segment.name,
+        mode,
+        octal: formatOctal(mode),
+        ls: modeToLsString(mode, 'directory'),
+        objectType: 'directory',
+        traverse: canTraverse,
+        read: canRead,
+        write: canWrite,
+        sticky,
+        status: canTraverse ? 'pass' : 'blocked',
+        reason: canTraverse
+          ? classLabel + ' +x traverse bit is set on ' + formatOctal(mode) + ', hop allowed'
+          : classLabel + ' +x traverse bit is missing on ' + formatOctal(mode) + ', all deeper access is blocked here'
+      }));
+    }
+
+    const leaf = segments[leafIndex];
+    const leafMode = leaf.mode;
+    const leafRead = (leafMode & CLASS_BITS[className].read) !== 0;
+    const leafWrite = (leafMode & CLASS_BITS[className].write) !== 0;
+    const leafExecute = (leafMode & CLASS_BITS[className].execute) !== 0;
+    const leafSuid = (leafMode & SUID_BIT) !== 0;
+    const leafSgid = (leafMode & SGID_BIT) !== 0;
+    const leafReachable = !blocked;
+
+    const parent = segments[parentIndex];
+    const parentMode = parent.mode;
+    const parentWritable = (parentMode & CLASS_BITS[className].write) !== 0;
+    const parentTraverse = (parentMode & CLASS_BITS[className].execute) !== 0;
+    const parentSticky = (parentMode & STICKY_BIT) !== 0;
+
+    let canUnlink = false;
+    let hijackReason = '';
+    if (blocked) {
+      hijackReason = 'cannot reach the parent directory because an ancestor blocks traversal';
+    } else if (!parentWritable || !parentTraverse) {
+      hijackReason = 'parent "' + parent.name + '" (' + formatOctal(parentMode) + ') lacks ' + classLabel + ' +w or +x needed to unlink or rename entries';
+    } else if (parentSticky && actor !== 'owner') {
+      hijackReason = 'sticky bit on parent "' + parent.name + '" (' + formatOctal(parentMode) + ') blocks ' + classLabel + ' from unlinking files owned by others';
+    } else {
+      canUnlink = true;
+      hijackReason = parentSticky
+        ? classLabel + ' owns the leaf, so the sticky parent "' + parent.name + '" (' + formatOctal(parentMode) + ') still allows unlink'
+        : 'parent "' + parent.name + '" (' + formatOctal(parentMode) + ') is writable by ' + classLabel + ' without the sticky bit, so the leaf can be unlinked and replaced even at leaf mode ' + formatOctal(leafMode);
+    }
+
+    const escalationFlags = [];
+    if (leafSuid && ((leafMode & CLASS_BITS.group.write) !== 0 || (leafMode & CLASS_BITS.other.write) !== 0)) {
+      escalationFlags.push('setuid-writable');
+    }
+    if (leafSgid && ((leafMode & CLASS_BITS.group.write) !== 0 || (leafMode & CLASS_BITS.other.write) !== 0)) {
+      escalationFlags.push('setgid-writable');
+    }
+    if (leafWrite && actor !== 'owner') {
+      escalationFlags.push('leaf-writable-by-' + actor);
+    }
+
+    const exposed = leafReachable && actor !== 'owner' && (leafRead || leafWrite);
+    const exposureFlags = [];
+    if (exposed && leafRead) exposureFlags.push('leaf-readable-by-' + actor);
+    if (exposed && leafWrite) exposureFlags.push('leaf-writable-by-' + actor);
+
+    let overall = 'pass';
+    if (blocked) {
+      overall = 'blocked';
+    } else if (canUnlink && actor !== 'owner') {
+      overall = 'hijack-risk';
+    } else if (escalationFlags.length > 0) {
+      overall = 'hijack-risk';
+    } else if (exposed) {
+      overall = 'exposed';
+    }
+
+    const leafStatus = blocked ? 'blocked' : (canUnlink && actor !== 'owner') ? 'hijack-risk' : exposed ? 'exposed' : 'pass';
+
+    return Object.freeze({
+      actor,
+      actorLabel: classLabel,
+      className,
+      segments: Object.freeze(segments.map(function freezeSegment(segment, index) {
+        return Object.freeze({
+          index,
+          name: segment.name,
+          mode: segment.mode,
+          octal: formatOctal(segment.mode),
+          ls: modeToLsString(segment.mode, segment.objectType),
+          objectType: segment.objectType
+        });
+      })),
+      hops: Object.freeze(hops),
+      leaf: Object.freeze({
+        index: leafIndex,
+        name: leaf.name,
+        mode: leafMode,
+        octal: formatOctal(leafMode),
+        ls: modeToLsString(leafMode, leaf.objectType),
+        objectType: leaf.objectType,
+        reachable: leafReachable,
+        read: leafReachable && leafRead,
+        write: leafReachable && leafWrite,
+        execute: leafReachable && leafExecute,
+        suid: leafSuid,
+        sgid: leafSgid,
+        status: leafStatus,
+        reason: blocked
+          ? blockedReason
+          : leafRead || leafWrite || leafExecute
+            ? classLabel + ' can ' + [
+              leafRead ? 'read' : '',
+              leafWrite ? 'write' : '',
+              leafExecute ? 'execute' : ''
+            ].filter(Boolean).join(', ') + ' the leaf at ' + formatOctal(leafMode)
+            : classLabel + ' has no r/w/x bits on the leaf at ' + formatOctal(leafMode)
+      }),
+      hijack: Object.freeze({
+        parentIndex,
+        parentName: parent.name,
+        parentMode,
+        parentOctal: formatOctal(parentMode),
+        parentLs: modeToLsString(parentMode, 'directory'),
+        parentWritable,
+        parentTraverse,
+        parentSticky,
+        canUnlink,
+        status: canUnlink && actor !== 'owner' ? 'hijack-risk' : 'pass',
+        reason: hijackReason
+      }),
+      escalationFlags: Object.freeze(escalationFlags),
+      exposed,
+      exposureFlags: Object.freeze(exposureFlags),
+      blocked,
+      blockedHopIndex,
+      blockedReason,
+      overall,
+      summary: blocked
+        ? 'BLOCKED: ' + blockedReason
+        : canUnlink && actor !== 'owner'
+          ? 'HIJACK RISK: ' + hijackReason
+          : escalationFlags.length > 0
+            ? 'HIJACK RISK: ' + classLabel + ' has escalation flags: ' + escalationFlags.join(', ')
+            : exposed
+              ? 'EXPOSED: ' + classLabel + ' can ' + (leafRead ? 'read' : '') + (leafRead && leafWrite ? ' and ' : '') + (leafWrite ? 'write' : '') + ' the leaf at ' + formatOctal(leafMode)
+              : 'PASS: ' + classLabel + ' traverse chain is intact and the leaf is not exposed to this actor'
+    });
+  }
+
+  const PATH_TRAVERSAL_PRESETS = Object.freeze([
+    Object.freeze({
+      id: 'ssh-key-leaky',
+      title: 'SSH Private Key in a Leaky .ssh',
+      path: '~/.ssh/id_ed25519',
+      myth: 'chmod 0600 on the key is enough to keep it safe.',
+      lesson: 'A 0755 .ssh directory lets other list and traverse into it, and a 0644 key is world-readable. Both the directory and the key need hardening.',
+      segments: Object.freeze([
+        Object.freeze({ name: '~', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: '.ssh', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'id_ed25519', mode: 0o644, objectType: 'file' })
+      ]),
+      hardenedSegments: Object.freeze([
+        Object.freeze({ name: '~', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: '.ssh', mode: 0o700, objectType: 'directory' }),
+        Object.freeze({ name: 'id_ed25519', mode: 0o600, objectType: 'file' })
+      ])
+    }),
+    Object.freeze({
+      id: 'tmp-shared-hijack',
+      title: 'Non-Sticky Shared Directory Hijack',
+      path: '/tmp/shared/job.conf',
+      myth: 'chmod 0600 on job.conf makes it safe inside a shared folder.',
+      lesson: 'A non-sticky 0777 parent lets other unlink and replace a 0600 file. The sticky bit on the parent is what prevents the hijack.',
+      segments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'tmp', mode: 0o1777, objectType: 'directory' }),
+        Object.freeze({ name: 'shared', mode: 0o777, objectType: 'directory' }),
+        Object.freeze({ name: 'job.conf', mode: 0o600, objectType: 'file' })
+      ]),
+      hardenedSegments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'tmp', mode: 0o1777, objectType: 'directory' }),
+        Object.freeze({ name: 'shared', mode: 0o1777, objectType: 'directory' }),
+        Object.freeze({ name: 'job.conf', mode: 0o600, objectType: 'file' })
+      ])
+    }),
+    Object.freeze({
+      id: 'www-env-secrets',
+      title: 'World-Readable .env Secrets',
+      path: '/var/www/app/.env',
+      myth: '0644 on .env is fine because the app needs to read it.',
+      lesson: '0644 makes .env world-readable. Tighten the directory to 0750 and the file to 0640 so only the owner and group can reach secrets.',
+      segments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'var', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'www', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'app', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: '.env', mode: 0o644, objectType: 'file' })
+      ]),
+      hardenedSegments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'var', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'www', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'app', mode: 0o750, objectType: 'directory' }),
+        Object.freeze({ name: '.env', mode: 0o640, objectType: 'file' })
+      ])
+    }),
+    Object.freeze({
+      id: 'cron-backup-escalation',
+      title: 'Writable Cron Target Escalation',
+      path: '/etc/cron.d/backup-job',
+      myth: 'A group-writable cron file is harmless because cron runs as root anyway.',
+      lesson: 'A group or world-writable file in /etc/cron.d is a direct root privilege escalation. Anyone who can write it controls what root executes.',
+      segments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'etc', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'cron.d', mode: 0o775, objectType: 'directory' }),
+        Object.freeze({ name: 'backup-job', mode: 0o664, objectType: 'file' })
+      ]),
+      hardenedSegments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'etc', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'cron.d', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'backup-job', mode: 0o644, objectType: 'file' })
+      ])
+    }),
+    Object.freeze({
+      id: 'uploads-traverse-blocked',
+      title: 'Traverse-Blocked 0644 Myth Buster',
+      path: '/srv/uploads/runner.sh',
+      myth: '0644 on runner.sh means any user can read it.',
+      lesson: 'The 0700 uploads directory blocks other from traversing, so the 0644 leaf is unreachable. Ancestor +x bits gate everything below them.',
+      segments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'srv', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'uploads', mode: 0o700, objectType: 'directory' }),
+        Object.freeze({ name: 'runner.sh', mode: 0o644, objectType: 'file' })
+      ]),
+      hardenedSegments: Object.freeze([
+        Object.freeze({ name: '/', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'srv', mode: 0o755, objectType: 'directory' }),
+        Object.freeze({ name: 'uploads', mode: 0o700, objectType: 'directory' }),
+        Object.freeze({ name: 'runner.sh', mode: 0o644, objectType: 'file' })
+      ])
+    })
+  ]);
+
+  function pathTraversalPresetById(id) {
+    return PATH_TRAVERSAL_PRESETS.find(function match(preset) { return preset.id === id; }) || null;
+  }
+
+  function hardenedPathSegments(presetId) {
+    const preset = pathTraversalPresetById(presetId);
+    invariant(preset !== null, 'unknown path traversal preset ' + String(presetId));
+    return preset.hardenedSegments;
+  }
+
+  // Builds copy-ready chmod commands that transform the current segments into the hardened set.
+  function pathHardeningCommands(segmentsInput, hardenedInput) {
+    const segments = normalizePathSegments(segmentsInput);
+    const hardened = normalizePathSegments(hardenedInput);
+    invariant(segments.length === hardened.length, 'hardened path must have the same segment count');
+    const commands = [];
+    for (let index = 0; index < segments.length; index += 1) {
+      if (segments[index].mode !== hardened[index].mode) {
+        const names = segments.slice(0, index + 1).map(function toName(segment) { return segment.name; });
+        const target = names[0] === '/' ? '/' + names.slice(1).join('/') : names.join('/');
+        const cmds = chmodCommands(hardened[index].mode, target, {
+          objectType: hardened[index].objectType,
+          originalMode: segments[index].mode
+        });
+        commands.push(Object.freeze({
+          index,
+          name: segments[index].name,
+          fromOctal: formatOctal(segments[index].mode),
+          toOctal: formatOctal(hardened[index].mode),
+          octal: cmds.octal,
+          symbolic: cmds.symbolic
+        }));
+      }
+    }
+    return Object.freeze(commands);
+  }
+
   return Object.freeze({
     MODE_MAX,
     UMASK_MAX,
@@ -1700,6 +2048,16 @@
     parseChmodCommand,
     computeClauseDiff,
     computeAccessDelta,
-    computeSecurityImpact
+    computeSecurityImpact,
+    PATH_ACTORS,
+    PATH_ACTOR_LABELS,
+    PATH_TRAVERSAL_PRESETS,
+    normalizePathActor,
+    pathActorClassName,
+    normalizePathSegments,
+    evaluatePathTraversal,
+    pathTraversalPresetById,
+    hardenedPathSegments,
+    pathHardeningCommands
   });
 });
