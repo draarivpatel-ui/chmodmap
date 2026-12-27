@@ -13,7 +13,7 @@ ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simu
 
 ## How it was built
 
-The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v6` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
+The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v7` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
 
 ## Challenges
 
@@ -42,7 +42,7 @@ The project is a static site with zero dependencies and no build step: semantic 
 
 ## Verification
 
-- `npm test`: 64 tests, all passing, 18404 assertions.
+- `npm test`: 65 tests, all passing, 18427 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.

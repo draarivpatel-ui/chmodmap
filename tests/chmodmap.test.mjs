@@ -1173,7 +1173,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v6'"));
+  ok(sw.includes("CACHE_PREFIX + 'v7'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
@@ -1183,9 +1183,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v6'"));
+  ok(source.includes("CACHE_PREFIX + 'v7'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1225,7 +1225,7 @@ test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
-      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'other-app-v1']),
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'other-app-v1']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -1251,10 +1251,10 @@ test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v6 ./index.html', indexResponse);
+  store.set('chmodmap-v7 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1269,7 +1269,7 @@ test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v6');
+  equal(putCalls[0].cache, 'chmodmap-v7');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1284,15 +1284,15 @@ test('service worker scopes all cache reads to chmodmap-v6 with ignoreSearch and
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v6');
+  equal(assetMatch.cache, 'chmodmap-v7');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v6');
+  equal(navMatch.cache, 'chmodmap-v7');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v6'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v7'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -1306,6 +1306,87 @@ test('print stylesheet removes the audit and restore editing controls', () => {
   for (const selector of ['#auditInput', '.restore-box', '.control-rail', '.quick-nav', '.button']) {
     ok(hiddenSelectors.has(selector), `${selector} is not hidden in print`);
   }
+});
+
+test('bit, special, and inline-check tap targets guarantee the 44px WCAG 2.5.5 minimum at every viewport', () => {
+  const css = readProjectFile('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  function collectRules(source) {
+    const rules = [];
+    let index = 0;
+    while (index < source.length) {
+      const open = source.indexOf('{', index);
+      if (open === -1) break;
+      const selector = source.slice(index, open).trim();
+      let depth = 1;
+      let close = open + 1;
+      while (close < source.length && depth > 0) {
+        if (source[close] === '{') depth += 1;
+        else if (source[close] === '}') depth -= 1;
+        close += 1;
+      }
+      const body = source.slice(open + 1, close - 1);
+      if (selector.startsWith('@media') || selector.startsWith('@supports')) {
+        rules.push(...collectRules(body));
+      } else if (selector.length > 0 && !selector.startsWith('@')) {
+        rules.push({ selector, body });
+      }
+      index = close;
+    }
+    return rules;
+  }
+  function toPx(value) {
+    const rem = /^(-?\d+(?:\.\d+)?)rem$/.exec(value);
+    if (rem) return Number(rem[1]) * 16;
+    const px = /^(-?\d+(?:\.\d+)?)px$/.exec(value);
+    if (px) return Number(px[1]);
+    return NaN;
+  }
+  function declaredValue(body, property) {
+    const found = new RegExp('(?:^|;)\\s*' + property + '\\s*:\\s*([^;]+)').exec(body);
+    return found ? found[1].trim() : null;
+  }
+  const rules = collectRules(css);
+  const targets = [
+    ['.bit-toggle span', ['min-width', 'min-height']],
+    ['.special-toggle span', ['min-width', 'min-height']],
+    ['.inline-check', ['min-height']]
+  ];
+  for (const [target, required] of targets) {
+    const matching = rules.filter((rule) => rule.selector.split(',').map((part) => part.trim()).includes(target));
+    ok(matching.length >= 1, `${target} has no CSS rule`);
+    for (const property of required) {
+      let effective = null;
+      for (const rule of matching) {
+        const value = declaredValue(rule.body, property);
+        if (value !== null) effective = value;
+      }
+      ok(effective !== null, `${target} never declares ${property}`);
+      const px = toPx(effective);
+      ok(Number.isFinite(px), `${target} ${property} is not a rem or px length: ${effective}`);
+      ok(px >= 44, `${target} effective ${property} ${effective} is below the 44px WCAG 2.5.5 minimum at the default 16px root size`);
+    }
+    for (const property of ['max-width', 'max-height']) {
+      let effective = null;
+      for (const rule of matching) {
+        const value = declaredValue(rule.body, property);
+        if (value !== null) effective = value;
+      }
+      if (effective === null) continue;
+      const px = toPx(effective);
+      ok(Number.isFinite(px) && px >= 44, `${target} effective ${property} ${effective} caps the target below 44px`);
+    }
+  }
+  const spanTargets = ['.bit-toggle span', '.special-toggle span'];
+  const shared = rules.find((rule) => {
+    const selectors = rule.selector.split(',').map((part) => part.trim());
+    return spanTargets.every((target) => selectors.includes(target));
+  });
+  ok(shared, 'shared .bit-toggle span, .special-toggle span rule is missing');
+  ok(/min-width:\s*2\.75rem/.test(shared.body), 'shared toggle span rule must declare min-width: 2.75rem');
+  ok(/min-height:\s*2\.75rem/.test(shared.body), 'shared toggle span rule must declare min-height: 2.75rem (44px at the default 16px root size)');
+  const inlineCheck = rules.find((rule) => rule.selector.split(',').map((part) => part.trim()).includes('.inline-check'));
+  ok(inlineCheck, '.inline-check rule is missing');
+  ok(/min-height:\s*2\.75rem/.test(inlineCheck.body), '.inline-check must declare min-height: 2.75rem (44px at the default 16px root size)');
 });
 
 test('manifest theme color matches the dark theme-color declared by the page', () => {
