@@ -2123,6 +2123,380 @@ tbody tr + tr {
   }
 }
 
+/* POSIX ACL & Effective Mask Ceiling Lab */
+
+.acl-preset-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.55rem;
+  margin-block: 0.75rem;
+}
+
+.acl-preset-button {
+  min-height: 44px;
+}
+
+.acl-lab-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-block: 0.75rem;
+}
+
+.acl-entries-table {
+  margin-block: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.5rem;
+}
+
+.acl-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+
+.acl-table th,
+.acl-table td {
+  padding: 0.55rem 0.7rem;
+  text-align: start;
+}
+
+.acl-table thead th {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 820;
+  letter-spacing: 0.04em;
+}
+
+.acl-table tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+
+.acl-row-clamped {
+  background: color-mix(in srgb, var(--deny) 8%, transparent);
+}
+
+.acl-table code {
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.acl-perms-cell,
+.acl-masked-cell,
+.acl-effective-cell {
+  font-family: var(--font-code);
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.acl-perms-cell {
+  color: var(--text-strong);
+}
+
+.acl-masked-cell {
+  color: var(--muted);
+}
+
+.acl-effective-cell {
+  color: var(--allow);
+}
+
+.acl-effective-cell.is-clamped {
+  color: var(--deny);
+}
+
+.acl-status-badge {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.acl-status-clamped {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.acl-status-pass {
+  background: color-mix(in srgb, var(--allow) 15%, transparent);
+  color: var(--allow);
+}
+
+.acl-status-direct {
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.acl-diagram {
+  margin-block: 0.75rem;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.75rem;
+}
+
+.acl-diagram svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  min-width: 0;
+}
+
+.acl-diagram-header {
+  fill: var(--muted);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.acl-diagram-label {
+  fill: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.acl-diagram-cell {
+  stroke-width: 1.5;
+}
+
+.acl-cell-raw {
+  fill: var(--surface-strong);
+  stroke: var(--line-strong);
+}
+
+.acl-cell-mask {
+  fill: var(--amber-soft);
+  stroke: var(--amber);
+}
+
+.acl-cell-effective {
+  fill: color-mix(in srgb, var(--allow) 12%, var(--surface-inset));
+  stroke: var(--allow);
+}
+
+.acl-cell-clamped {
+  fill: var(--danger-soft);
+  stroke: var(--deny);
+  stroke-width: 2.5;
+}
+
+.acl-diagram-cell-text {
+  fill: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.acl-text-clamped {
+  fill: var(--danger);
+}
+
+.acl-diagram-and {
+  fill: var(--muted);
+  font-family: var(--font-code);
+  font-size: 16px;
+  font-weight: 900;
+}
+
+.acl-diagram-bypass {
+  fill: var(--subtle);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 700;
+  font-style: italic;
+}
+
+.acl-diagram-clamped-note {
+  fill: var(--danger);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.acl-mask-ceiling-line {
+  stroke: var(--amber);
+  stroke-width: 2;
+  stroke-dasharray: 8 4;
+}
+
+.acl-mask-ceiling-label {
+  fill: var(--amber);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.acl-diagram-legend {
+  fill: var(--subtle);
+  font-family: var(--font-ui);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.acl-trap-result {
+  margin-block: 0.75rem;
+}
+
+.acl-trap-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-style: italic;
+}
+
+.acl-trap-card {
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.85rem 1rem;
+}
+
+.acl-trap-sprung {
+  border-left-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.acl-trap-safe {
+  border-left-color: var(--allow);
+}
+
+.acl-trap-heading {
+  margin: 0 0 0.4rem;
+  color: var(--text-strong);
+  font-size: 0.95rem;
+}
+
+.acl-trap-summary {
+  margin: 0.3rem 0;
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.acl-trap-list {
+  margin: 0.5rem 0 0;
+  padding-inline-start: 1.1rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.acl-trap-item {
+  margin-block: 0.25rem;
+}
+
+.acl-trap-item code {
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-weight: 700;
+}
+
+.acl-output-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-block: 0.75rem;
+}
+
+.acl-output-card {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.acl-output-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.acl-getfacl-output {
+  margin: 0;
+  overflow-x: auto;
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre;
+}
+
+.acl-setfacl-output {
+  overflow-wrap: anywhere;
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 780px) {
+  .acl-preset-row {
+    grid-template-columns: 1fr;
+  }
+
+  .acl-lab-controls {
+    grid-template-columns: 1fr;
+  }
+
+  .acl-output-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 430px) {
+  .acl-diagram {
+    padding: 0.5rem;
+  }
+
+  .acl-table {
+    min-width: 0;
+  }
+
+  .acl-table,
+  .acl-table tbody,
+  .acl-table tr,
+  .acl-table th,
+  .acl-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .acl-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .acl-table tbody tr {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-md);
+    margin-block-end: 0.5rem;
+    padding: 0.45rem;
+  }
+
+  .acl-preset-button {
+    min-height: 44px;
+  }
+}
+
 @media print {
   :root,
   [data-theme="light"],
@@ -2171,6 +2545,9 @@ tbody tr + tr {
   .path-lab-actions,
   .path-lab-segment-input,
   .path-lab-commands .button,
+  #aclPresetRow,
+  .acl-lab-controls,
+  .acl-output-card .button,
   .restore-box,
   .button,
   .toast,
@@ -2207,14 +2584,18 @@ tbody tr + tr {
 
   .table-frame,
   .umask-diagram,
-  .path-lab-diagram {
+  .path-lab-diagram,
+  .acl-diagram,
+  .acl-entries-table {
     overflow: visible;
   }
 
   .access-table,
   .bit-table,
   .umask-diagram svg,
-  .path-lab-diagram svg {
+  .path-lab-diagram svg,
+  .acl-diagram svg,
+  .acl-table {
     min-width: 0;
   }
 
@@ -2222,7 +2603,8 @@ tbody tr + tr {
     border-color: #999999;
   }
 
-  .path-lab-summary-card {
+  .path-lab-summary-card,
+  .acl-trap-card {
     border-color: #777777;
     break-inside: avoid;
   }

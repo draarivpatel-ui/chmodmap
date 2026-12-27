@@ -10,6 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="styles.css">
   <script src="src/chmod_engine.js" defer></script>
+  <script src="src/acl_engine.js" defer></script>
   <script src="src/app.js" defer></script>
 </head>
 <body>
@@ -29,6 +30,7 @@
       <a href="#umaskPanel">umask</a>
       <a href="#diffPanel">Diff</a>
       <a href="#pathLabPanel">Path Lab</a>
+      <a href="#aclLabPanel">ACL Lab</a>
       <a href="#accessPanel">Access</a>
       <a href="#auditPanel">Audit</a>
       <a href="#exportPanel">Export</a>
@@ -307,6 +309,44 @@
           <div id="pathLabDiagram" class="path-lab-diagram" role="group" aria-label="Path traversal flow diagram"></div>
           <div id="pathLabSummary" class="path-lab-summary" aria-live="polite"></div>
           <div id="pathLabCommands" class="path-lab-commands"></div>
+        </section>
+
+        <section id="aclLabPanel" class="panel" aria-labelledby="aclLabTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="aclLabTitle">POSIX ACL &amp; Effective Mask Ceiling Lab</h2>
+          </div>
+          <p class="panel-note">POSIX.1e ACLs add named users and groups on top of the classic owner/group/other model. A <code>mask::</code> entry clamps the effective rights of every named user, named group, and the owning group. The classic Linux trap: <code>chmod g-w</code> rewrites <code>mask::</code> instead of <code>group::</code>, silently stripping write from named ACL users while <code>getfacl</code> still shows <code>group::</code> unchanged.</p>
+          <div id="aclPresetRow" class="acl-preset-row" role="group" aria-label="ACL security presets"></div>
+          <div class="acl-lab-controls">
+            <div class="control-group">
+              <label for="aclTargetInput">Target path</label>
+              <input id="aclTargetInput" class="code-input" type="text" value="/srv/releases/current" autocomplete="off" spellcheck="false" maxlength="240">
+            </div>
+            <div class="control-group">
+              <label for="aclGroupOpInput">Simulate chmod group operation</label>
+              <div class="input-action-row">
+                <input id="aclGroupOpInput" class="code-input" type="text" autocomplete="off" spellcheck="false" placeholder="g-w, g+rx, g=r" maxlength="8">
+                <button type="button" id="aclSimulateTrapButton" class="button button-secondary">Simulate</button>
+              </div>
+              <p class="field-note">Enter a chmod group operation to see how the kernel rewrites mask:: on an extended ACL.</p>
+            </div>
+          </div>
+          <p id="aclError" class="form-error" role="alert" hidden></p>
+          <div id="aclEntriesTable" class="acl-entries-table" aria-live="polite"></div>
+          <div id="aclDiagram" class="acl-diagram" role="group" aria-label="ACL mask filtering diagram"></div>
+          <div id="aclTrapResult" class="acl-trap-result" aria-live="polite"></div>
+          <div class="acl-output-grid">
+            <div class="command-card acl-output-card">
+              <span class="acl-output-label">getfacl preview</span>
+              <pre id="aclGetfaclOutput" class="acl-getfacl-output"></pre>
+              <button type="button" id="aclCopyGetfacl" class="button button-quiet">Copy getfacl</button>
+            </div>
+            <div class="command-card acl-output-card">
+              <span class="acl-output-label">setfacl command</span>
+              <code id="aclSetfaclOutput" class="acl-setfacl-output"></code>
+              <button type="button" id="aclCopySetfacl" class="button button-quiet">Copy setfacl</button>
+            </div>
+          </div>
         </section>
 
         <section id="accessPanel" class="panel" aria-labelledby="accessTitle">

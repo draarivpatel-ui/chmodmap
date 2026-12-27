@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 123 tests with 65495 assertions, all passing. `npm run check` validates syntax for all four JavaScript files.
+The suite runs 151 tests with 66801 assertions, all passing. `npm run check` validates syntax for all five JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -35,6 +35,7 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - Interactive `chmod` clause-by-clause permission diff and access-delta simulator. Enter any symbolic clause, octal mode, or full chmod command against the current mode to see exact before-after octal, `ls -l` symbolic string, and 12-bit binary mask diff with per-bit added/removed highlighting. Shows principal access delta across owner, group, other, and root (who gained or lost read, write, execute, traverse, or delete), an immediate security impact verdict flagging newly introduced risks (world-writable targets, writable SUID/SGID binaries, dropped sticky bit on shared temp directories, newly set SUID/SGID), and one-click Apply to Workbench with Undo. Quick-preset chips cover common operations. Rendered with `createElement`/`textContent` only, strictly sanitized against hostile symbolic strings.
 - Zero-backend shareable permission links that encode the active mode and umask into a validated `#mode=NNNN&umask=NNNN` URL hash, with graceful malformed-hash dismissal on boot.
 - Interactive Path-Traversal & Attack-Path Lab with 5 realistic Linux security presets (`~/.ssh/id_ed25519`, `/tmp/shared/job.conf`, `/var/www/app/.env`, `/etc/cron.d/backup-job`, `/srv/uploads/runner.sh`). Edit any segment's octal mode, switch the acting principal (owner/group/other), and see a pure-DOM SVG flow diagram with per-hop PASS/BLOCKED/HIJACK RISK/EXPOSED badges and exact POSIX reasons. One-click Apply Hardened Fix with Undo and copyable chmod commands. Evaluates every ancestor directory's +x traverse bit, the parent's +w with sticky-bit 01000 unlink protection, and the leaf's r/w/x plus setuid/setgid bits.
+- Interactive POSIX ACL & Effective Mask Ceiling Lab with 5 realistic sysadmin presets (Deploy Bot Shared Release Dir, Classic chmod g-w Mask-Clamp Trap, Web Root Read-Only Auditor, Sudoers Backup Lockout, CI Runner Cache Poisoning). Models standard POSIX.1e ACL entries (`user::`, named `user:<name>:`, `group::`, named `group:<name>:`, `mask::`, `other::`), computes exact effective permissions (`entry & mask` for named users, owning group, and named groups; never masking `user::` or `other::`), and demonstrates the classic Linux sysadmin trap where running `chmod g-w` silently changes `mask::` and strips write permission from named ACL users. Includes a pure-DOM `createElementNS` SVG mask-filtering diagram, live `getfacl` output preview, copyable shell-quoted `setfacl` command, and an exhaustive 8x8 effective-rights truth table verified across all 64 mask combinations.
 - Ink-friendly `@media print` styling that produces a clean one-page permission remediation sheet, including the active path audit summary.
 
 ## Security checks
@@ -75,6 +76,7 @@ AI assistance was used to draft and verify portions of this project, with the fi
 ## Files
 
 - `src/chmod_engine.js` contains the deterministic POSIX calculation engine.
+- `src/acl_engine.js` contains the deterministic POSIX.1e ACL calculation engine.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v10`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v11`), with all cache reads scoped to that cache.

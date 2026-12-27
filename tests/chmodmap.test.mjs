@@ -8,6 +8,7 @@ import vm from 'node:vm';
 
 const require = createRequire(import.meta.url);
 const engine = require('../src/chmod_engine.js');
+const aclEngine = require('../src/acl_engine.js');
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
 let assertionCount = 0;
@@ -1249,6 +1250,7 @@ test('project is zero dependency and contains required offline files', () => {
     'index.html',
     'styles.css',
     'src/chmod_engine.js',
+    'src/acl_engine.js',
     'src/app.js',
     'sw.js',
     'manifest.webmanifest',
@@ -1280,6 +1282,7 @@ test('runtime files contain no external runtime URLs or machine-specific hardcod
     'index.html',
     'styles.css',
     'src/chmod_engine.js',
+    'src/acl_engine.js',
     'src/app.js',
     'sw.js',
     'manifest.webmanifest'
@@ -1314,6 +1317,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(html.includes('id="accessMatrixBody"'));
   ok(html.includes('id="restoreText"'));
   ok(html.includes('src/chmod_engine.js'));
+  ok(html.includes('src/acl_engine.js'));
   ok(html.includes('src/app.js'));
   ok(!html.includes('http://'));
   ok(!html.includes('https://'));
@@ -1336,8 +1340,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v10'"));
+  ok(sw.includes("CACHE_PREFIX + 'v11'"));
   ok(sw.includes('./src/chmod_engine.js'));
+  ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
   equal(manifest.display, 'standalone');
@@ -1346,9 +1351,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v10 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v11 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v10'"));
+  ok(source.includes("CACHE_PREFIX + 'v11'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1414,10 +1419,10 @@ test('service worker scopes all cache reads to chmodmap-v10 with ignoreSearch an
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v10 ./index.html', indexResponse);
+  store.set('chmodmap-v11 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1432,7 +1437,7 @@ test('service worker scopes all cache reads to chmodmap-v10 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v10');
+  equal(putCalls[0].cache, 'chmodmap-v11');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1447,15 +1452,15 @@ test('service worker scopes all cache reads to chmodmap-v10 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v10');
+  equal(assetMatch.cache, 'chmodmap-v11');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v10');
+  equal(navMatch.cache, 'chmodmap-v11');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v10'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v11'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -1618,6 +1623,7 @@ test('project text avoids em dashes, en dashes, and eyebrow copy in the interfac
     'index.html',
     'styles.css',
     'src/chmod_engine.js',
+    'src/acl_engine.js',
     'src/app.js',
     'sw.js',
     'README.md',
@@ -2123,16 +2129,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v10 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v11 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v10'"));
-  equal(source.includes("CACHE_PREFIX + 'v9'"), false);
+  ok(source.includes("CACHE_PREFIX + 'v11'"));
+  equal(source.includes("CACHE_PREFIX + 'v10'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v10 activation deletes older chmodmap caches only', async () => {
+test('service worker v11 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2162,8 +2168,8 @@ test('service worker v10 activation deletes older chmodmap caches only', async (
   equal(activateWaits.length, 1);
   await activateWaits[0];
 
-  deepEqual(deletedKeys.sort(), ['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v10'));
+  deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
+  ok(openedCaches.every((name) => name === 'chmodmap-v11'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -2293,6 +2299,7 @@ test('no em dashes or en dashes in any project file', () => {
     'index.html',
     'styles.css',
     'src/chmod_engine.js',
+    'src/acl_engine.js',
     'src/app.js',
     'sw.js',
     'README.md',
@@ -2310,7 +2317,7 @@ test('no em dashes or en dashes in any project file', () => {
 });
 
 test('no unseeded Math.random() in runtime files', () => {
-  const runtimeFiles = ['src/chmod_engine.js', 'src/app.js', 'sw.js'];
+  const runtimeFiles = ['src/chmod_engine.js', 'src/acl_engine.js', 'src/app.js', 'sw.js'];
   for (const file of runtimeFiles) {
     const content = readProjectFile(file);
     equal(content.includes('Math.random('), false, `${file} contains Math.random()`);
@@ -2322,6 +2329,7 @@ test('no external runtime URLs in any runtime file', () => {
     'index.html',
     'styles.css',
     'src/chmod_engine.js',
+    'src/acl_engine.js',
     'src/app.js',
     'sw.js',
     'manifest.webmanifest'
@@ -2668,6 +2676,705 @@ test('path traversal engine exports are present and frozen', () => {
   ok(Array.isArray(engine.PATH_TRAVERSAL_PRESETS));
   ok(Object.isFrozen(engine.PATH_TRAVERSAL_PRESETS));
   deepEqual(engine.PATH_ACTORS, ['owner', 'group', 'other']);
+});
+
+test('ACL engine: permission text parsing and formatting round-trips all 8 values', () => {
+  const cases = [
+    [0, '---'], [1, '--x'], [2, '-w-'], [3, '-wx'],
+    [4, 'r--'], [5, 'r-x'], [6, 'rw-'], [7, 'rwx']
+  ];
+  for (const [perms, text] of cases) {
+    equal(aclEngine.formatPermText(perms), text, `format ${perms}`);
+    equal(aclEngine.parsePermText(text), perms, `parse ${text}`);
+    equal(aclEngine.formatPermOctal(perms), perms.toString(8), `octal ${perms}`);
+    equal(aclEngine.permLetters(perms), text.replace(/-/g, ''), `letters ${perms}`);
+  }
+  throws(() => aclEngine.parsePermText('rrw'));
+  throws(() => aclEngine.parsePermText('ab'));
+  throws(() => aclEngine.parsePermText('rw'));
+  throws(() => aclEngine.parsePermText('rwxq'));
+  throws(() => aclEngine.formatPermText(8));
+  throws(() => aclEngine.formatPermText(-1));
+  throws(() => aclEngine.validatePerms(1.5));
+});
+
+test('ACL engine: entry normalization validates tags, qualifiers, and perms', () => {
+  const valid = aclEngine.normalizeEntry({ tag: 'user', qualifier: 'deploybot', perms: 7 }, 0);
+  equal(valid.tag, 'user');
+  equal(valid.qualifier, 'deploybot');
+  equal(valid.perms, 7);
+  ok(Object.isFrozen(valid));
+
+  const maskEntry = aclEngine.normalizeEntry({ tag: 'mask', qualifier: '', perms: 5 }, 0);
+  equal(maskEntry.qualifier, '');
+
+  throws(() => aclEngine.normalizeEntry({ tag: 'invalid', qualifier: '', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: '', perms: 8 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a:b', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a b', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'mask', qualifier: 'name', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'other', qualifier: 'name', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry(null, 0));
+  throws(() => aclEngine.normalizeEntry('user::rwx', 0));
+});
+
+test('ACL engine: ACL structure validation enforces required base entries and mask', () => {
+  const minimal = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  const normalized = aclEngine.normalizeAcl(minimal);
+  equal(normalized.length, 3);
+  ok(Object.isFrozen(normalized));
+
+  // Named entries require a mask
+  const withNamed = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'bob', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  throws(() => aclEngine.normalizeAcl(withNamed), /mask/);
+
+  // Missing base entries
+  throws(() => aclEngine.normalizeAcl([
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ]), /user::/);
+  throws(() => aclEngine.normalizeAcl([
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ]), /group::/);
+  throws(() => aclEngine.normalizeAcl([
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 }
+  ]), /other::/);
+
+  // Duplicate entries
+  throws(() => aclEngine.normalizeAcl([
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: '', perms: 5 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ]), /duplicate/);
+
+  // Empty and too many
+  throws(() => aclEngine.normalizeAcl([]));
+  throws(() => aclEngine.normalizeAcl('not an array'));
+  const tooMany = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  for (let i = 0; i < 40; i += 1) {
+    tooMany.push({ tag: 'user', qualifier: 'user' + i, perms: 7 });
+  }
+  throws(() => aclEngine.normalizeAcl(tooMany), /at most/);
+});
+
+test('ACL engine: isMaskedEntry correctly identifies which entries the mask clamps', () => {
+  equal(aclEngine.isMaskedEntry({ tag: 'user', qualifier: '', perms: 7 }), false);
+  equal(aclEngine.isMaskedEntry({ tag: 'user', qualifier: 'bob', perms: 7 }), true);
+  equal(aclEngine.isMaskedEntry({ tag: 'group', qualifier: '', perms: 7 }), true);
+  equal(aclEngine.isMaskedEntry({ tag: 'group', qualifier: 'devs', perms: 7 }), true);
+  equal(aclEngine.isMaskedEntry({ tag: 'mask', qualifier: '', perms: 7 }), false);
+  equal(aclEngine.isMaskedEntry({ tag: 'other', qualifier: '', perms: 7 }), false);
+});
+
+test('ACL engine: exhaustive 8x8 effective-rights truth table for all masked entry types', () => {
+  // For every combination of entry perms (0-7) and mask perms (0-7), verify:
+  // - named user: effective = entry & mask
+  // - owning group: effective = entry & mask
+  // - named group: effective = entry & mask
+  // - user::: effective = entry (NEVER masked)
+  // - other::: effective = entry (NEVER masked)
+  // - mask::: effective = mask itself
+  let combinations = 0;
+  for (let entryPerms = 0; entryPerms <= 7; entryPerms += 1) {
+    for (let maskPerms = 0; maskPerms <= 7; maskPerms += 1) {
+      const entries = [
+        { tag: 'user', qualifier: '', perms: entryPerms },
+        { tag: 'user', qualifier: 'named', perms: entryPerms },
+        { tag: 'group', qualifier: '', perms: entryPerms },
+        { tag: 'group', qualifier: 'namedg', perms: entryPerms },
+        { tag: 'mask', qualifier: '', perms: maskPerms },
+        { tag: 'other', qualifier: '', perms: entryPerms }
+      ];
+      const result = aclEngine.computeEffective(entries);
+      const expected = entryPerms & maskPerms;
+
+      const userObj = result.find((r) => r.tag === 'user' && r.qualifier === '');
+      const namedUser = result.find((r) => r.tag === 'user' && r.qualifier === 'named');
+      const groupObj = result.find((r) => r.tag === 'group' && r.qualifier === '');
+      const namedGroup = result.find((r) => r.tag === 'group' && r.qualifier === 'namedg');
+      const maskEntry = result.find((r) => r.tag === 'mask');
+      const otherObj = result.find((r) => r.tag === 'other');
+
+      // user:: is NEVER masked
+      equal(userObj.effective, entryPerms, `user:: ${entryPerms.toString(8)} mask ${maskPerms.toString(8)}`);
+      equal(userObj.masked, false, `user:: masked flag ${entryPerms.toString(8)}`);
+
+      // other:: is NEVER masked
+      equal(otherObj.effective, entryPerms, `other:: ${entryPerms.toString(8)} mask ${maskPerms.toString(8)}`);
+      equal(otherObj.masked, false, `other:: masked flag ${entryPerms.toString(8)}`);
+
+      // named user IS masked
+      equal(namedUser.effective, expected, `named user ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+      equal(namedUser.masked, true, `named user masked flag ${entryPerms.toString(8)}`);
+      equal(namedUser.clamped, expected !== entryPerms, `named user clamped ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+
+      // owning group IS masked
+      equal(groupObj.effective, expected, `group:: ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+      equal(groupObj.masked, true, `group:: masked flag ${entryPerms.toString(8)}`);
+
+      // named group IS masked
+      equal(namedGroup.effective, expected, `named group ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+      equal(namedGroup.masked, true, `named group masked flag ${entryPerms.toString(8)}`);
+
+      // mask:: reports its own perms
+      equal(maskEntry.effective, maskPerms, `mask:: ${maskPerms.toString(8)}`);
+      equal(maskEntry.masked, false, `mask:: masked flag`);
+
+      // Verify lostBits calculation
+      if (expected !== entryPerms) {
+        equal(namedUser.lostBits, entryPerms & ~expected, `lostBits ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+      } else {
+        equal(namedUser.lostBits, 0, `no lostBits ${entryPerms.toString(8)} & ${maskPerms.toString(8)}`);
+      }
+
+      combinations += 1;
+    }
+  }
+  equal(combinations, 64, 'exactly 64 combinations tested');
+});
+
+test('ACL engine: entryLabel and entryKey produce canonical POSIX.1e strings', () => {
+  equal(aclEngine.entryLabel({ tag: 'user', qualifier: '', perms: 7 }), 'user::');
+  equal(aclEngine.entryLabel({ tag: 'user', qualifier: 'bob', perms: 7 }), 'user:bob:');
+  equal(aclEngine.entryLabel({ tag: 'group', qualifier: '', perms: 7 }), 'group::');
+  equal(aclEngine.entryLabel({ tag: 'group', qualifier: 'devs', perms: 7 }), 'group:devs:');
+  equal(aclEngine.entryLabel({ tag: 'mask', qualifier: '', perms: 7 }), 'mask::');
+  equal(aclEngine.entryLabel({ tag: 'other', qualifier: '', perms: 7 }), 'other::');
+
+  equal(aclEngine.entryKey({ tag: 'user', qualifier: '', perms: 7 }), 'user:');
+  equal(aclEngine.entryKey({ tag: 'user', qualifier: 'bob', perms: 7 }), 'user:bob');
+  equal(aclEngine.entryKey({ tag: 'mask', qualifier: '', perms: 7 }), 'mask:');
+});
+
+test('ACL engine: findEntry and findMask locate entries correctly', () => {
+  const entries = aclEngine.normalizeAcl([
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'bob', perms: 5 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ]);
+  const bob = aclEngine.findEntry(entries, 'user', 'bob');
+  ok(bob !== null);
+  equal(bob.perms, 5);
+  equal(aclEngine.findEntry(entries, 'user', 'missing'), null);
+  const mask = aclEngine.findMask(entries);
+  ok(mask !== null);
+  equal(mask.perms, 7);
+});
+
+test('ACL engine: parseAclText parses getfacl-style output and rejects malformed input', () => {
+  const text = [
+    '# file: /srv/releases',
+    '# owner: root',
+    '# group: root',
+    'user::rwx',
+    'user:deploybot:rwx',
+    'group::r-x',
+    'group:developers:rwx',
+    'mask::rwx',
+    'other::---'
+  ].join('\n');
+  const entries = aclEngine.parseAclText(text);
+  equal(entries.length, 6);
+  equal(entries[0].tag, 'user');
+  equal(entries[0].qualifier, '');
+  equal(entries[0].perms, 7);
+  equal(entries[1].qualifier, 'deploybot');
+  equal(entries[4].tag, 'mask');
+
+  // Round-trip through formatAclLines
+  const lines = aclEngine.formatAclLines(entries);
+  deepEqual(lines, [
+    'user::rwx',
+    'user:deploybot:rwx',
+    'group::r-x',
+    'group:developers:rwx',
+    'mask::rwx',
+    'other::---'
+  ]);
+
+  // Reject malformed
+  throws(() => aclEngine.parseAclText(''));
+  throws(() => aclEngine.parseAclText('not an acl line'));
+  throws(() => aclEngine.parseAclText('user::rw'));
+  throws(() => aclEngine.parseAclText('user::rwx\ninvalid'));
+  throws(() => aclEngine.parseAclText(null));
+  throws(() => aclEngine.parseAclText('x'.repeat(9000)));
+});
+
+test('ACL engine: getfaclPreview renders header, entries, and effective-rights comments', () => {
+  const entries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'deploybot', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  const preview = aclEngine.getfaclPreview(entries, '/srv/releases/current');
+  const lines = preview.split('\n');
+  equal(lines[0], '# file: /srv/releases/current');
+  equal(lines[1], '# owner: owner');
+  equal(lines[2], '# group: group');
+  ok(lines.includes('user::rwx'));
+  ok(lines.includes('user:deploybot:rwx #effective:r-x'));
+  ok(lines.includes('group::r-x'));
+  ok(lines.includes('mask::r-x'));
+  ok(lines.includes('other::---'));
+
+  // Default target name
+  const defaultPreview = aclEngine.getfaclPreview(entries);
+  ok(defaultPreview.includes('# file: path'));
+});
+
+test('ACL engine: shellQuote handles safe, hostile, and edge-case inputs', () => {
+  equal(aclEngine.shellQuote('simple'), 'simple');
+  equal(aclEngine.shellQuote('/srv/releases/current'), '/srv/releases/current');
+  equal(aclEngine.shellQuote('user:name'), 'user:name');
+  equal(aclEngine.shellQuote('file.txt'), 'file.txt');
+  equal(aclEngine.shellQuote('a-b_c.d'), 'a-b_c.d');
+  equal(aclEngine.shellQuote(''), "''");
+  equal(aclEngine.shellQuote('with space'), "'with space'");
+  equal(aclEngine.shellQuote('with;semicolon'), "'with;semicolon'");
+  equal(aclEngine.shellQuote('with$(cmd)'), "'with$(cmd)'");
+  equal(aclEngine.shellQuote('with`backtick`'), "'with`backtick`'");
+  equal(aclEngine.shellQuote("it's"), "'it'\\''s'");
+  equal(aclEngine.shellQuote('with"double"'), "'with\"double\"'");
+  equal(aclEngine.shellQuote('with\nnl'), "'with\nnl'");
+  equal(aclEngine.shellQuote('-R'), '-R');
+  equal(aclEngine.shellQuote('$(touch /tmp/pwned)'), "'$(touch /tmp/pwned)'");
+  equal(aclEngine.shellQuote('`; rm -rf /`'), "'`; rm -rf /`'");
+});
+
+test('ACL engine: setfaclCommand generates safe shell-quoted commands', () => {
+  const entries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'deploybot', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+
+  const cmd = aclEngine.setfaclCommand(entries, '/srv/releases/current');
+  equal(cmd, 'setfacl --set=user::rwx,user:deploybot:rwx,group::r-x,mask::rwx,other::--- /srv/releases/current');
+
+  // Hostile target name is quoted
+  const hostile = aclEngine.setfaclCommand(entries, 'target; rm -rf /');
+  ok(hostile.includes("'target; rm -rf /'"));
+  ok(!hostile.includes('; rm -rf / /srv'));
+
+  // Leading dash target gets ./ prefix
+  const dash = aclEngine.setfaclCommand(entries, '-R');
+  ok(dash.includes('./-R'));
+
+  // Hostile target with command substitution
+  const substitution = aclEngine.setfaclCommand(entries, '$(touch /tmp/pwned)');
+  ok(substitution.includes("'$(touch /tmp/pwned)'"));
+
+  // setfaclModifyCommands generates one -m per entry
+  const modifyCmds = aclEngine.setfaclModifyCommands(entries, '/srv/releases');
+  equal(modifyCmds.length, 5);
+  ok(modifyCmds[0].includes('setfacl -m'));
+  ok(modifyCmds[0].includes('user::rwx'));
+});
+
+test('ACL engine: parseGroupOperation parses chmod group operation strings', () => {
+  deepEqual(aclEngine.parseGroupOperation('g-w'), { operator: '-', perms: 2 });
+  deepEqual(aclEngine.parseGroupOperation('g+w'), { operator: '+', perms: 2 });
+  deepEqual(aclEngine.parseGroupOperation('g=rx'), { operator: '=', perms: 5 });
+  deepEqual(aclEngine.parseGroupOperation('g+rwx'), { operator: '+', perms: 7 });
+  deepEqual(aclEngine.parseGroupOperation('g-r'), { operator: '-', perms: 4 });
+  deepEqual(aclEngine.parseGroupOperation('g-x'), { operator: '-', perms: 1 });
+  deepEqual(aclEngine.parseGroupOperation('g='), { operator: '=', perms: 0 });
+
+  deepEqual(aclEngine.parseGroupOperation('g-'), { operator: '-', perms: 0 });
+  deepEqual(aclEngine.parseGroupOperation('g+'), { operator: '+', perms: 0 });
+
+  throws(() => aclEngine.parseGroupOperation('u-w'));
+  throws(() => aclEngine.parseGroupOperation('g'));
+  throws(() => aclEngine.parseGroupOperation('g-q'));
+  throws(() => aclEngine.parseGroupOperation('g-rwxa'));
+  throws(() => aclEngine.parseGroupOperation(''));
+  throws(() => aclEngine.parseGroupOperation(null));
+});
+
+test('ACL engine: chmod g-w mask-clamp trap silently strips write from named users', () => {
+  // The classic Linux sysadmin trap: on a file with an extended ACL, the
+  // st_mode group bits map to mask::, not group::. So chmod g-w rewrites
+  // mask:: and clamps every named user, named group, and the owning group.
+  const entries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'deploybot', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'group', qualifier: 'developers', perms: 7 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+
+  const trap = aclEngine.applyChmodGroup(entries, { operator: '-', perms: 2 });
+
+  // Mask changed from rwx to r-x
+  equal(trap.beforeMask.perms, 7);
+  equal(trap.beforeMask.text, 'rwx');
+  equal(trap.afterMask.perms, 5);
+  equal(trap.afterMask.text, 'r-x');
+  equal(trap.maskChanged, true);
+
+  // group:: entry is UNCHANGED (still r-x)
+  equal(trap.groupEntryUnchanged, true);
+  equal(trap.groupEntryPerms, 5);
+  equal(trap.groupEntryText, 'r-x');
+
+  // Trap sprung: named user and named group lost write
+  equal(trap.trapSprung, true);
+  equal(trap.clampedEntries.length, 3);
+
+  const deploybot = trap.clampedEntries.find((e) => e.label === 'user:deploybot:');
+  ok(deploybot);
+  equal(deploybot.beforeText, 'rwx');
+  equal(deploybot.afterText, 'r-x');
+  equal(deploybot.lostBits, 2);
+  equal(deploybot.lostText, '-w-');
+
+  const developers = trap.clampedEntries.find((e) => e.label === 'group:developers:');
+  ok(developers);
+  equal(developers.beforeText, 'rwx');
+  equal(developers.afterText, 'r-x');
+  equal(developers.lostBits, 2);
+
+  // user:: and other:: are NOT in the clamped list (never masked)
+  const userObj = trap.clampedEntries.find((e) => e.label === 'user::');
+  equal(userObj, undefined);
+  const otherObj = trap.clampedEntries.find((e) => e.label === 'other::');
+  equal(otherObj, undefined);
+
+  // Summary mentions the trap
+  ok(trap.summary.includes('chmod g-w'));
+  ok(trap.summary.includes('mask::'));
+  ok(trap.summary.includes('rwx'));
+  ok(trap.summary.includes('r-x'));
+  ok(trap.summary.includes('group::'));
+});
+
+test('ACL engine: chmod g+w and g=rx operations on mask behave correctly', () => {
+  const entries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'bob', perms: 5 },
+    { tag: 'group', qualifier: '', perms: 4 },
+    { tag: 'mask', qualifier: '', perms: 4 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+
+  // g+w adds write to mask
+  const plus = aclEngine.applyChmodGroup(entries, { operator: '+', perms: 2 });
+  equal(plus.afterMask.perms, 6);
+  equal(plus.afterMask.text, 'rw-');
+
+  // g=rx sets mask to r-x
+  const assign = aclEngine.applyChmodGroup(entries, { operator: '=', perms: 5 });
+  equal(assign.afterMask.perms, 5);
+  equal(assign.afterMask.text, 'r-x');
+
+  // g-r removes read from mask, clamping bob from r-x to ---
+  const minusRead = aclEngine.applyChmodGroup(entries, { operator: '-', perms: 4 });
+  equal(minusRead.afterMask.perms, 0);
+  equal(minusRead.trapSprung, true);
+  const bob = minusRead.clampedEntries.find((e) => e.label === 'user:bob:');
+  ok(bob);
+  equal(bob.beforeText, 'r--');
+  equal(bob.afterText, '---');
+
+  // Operation that changes nothing
+  const noop = aclEngine.applyChmodGroup(entries, { operator: '+', perms: 4 });
+  equal(noop.maskChanged, false);
+  equal(noop.trapSprung, false);
+
+  // Requires a mask entry
+  const noMask = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  throws(() => aclEngine.applyChmodGroup(noMask, { operator: '-', perms: 2 }), /mask/);
+
+  // Invalid operator
+  throws(() => aclEngine.applyChmodGroup(entries, { operator: 'x', perms: 2 }));
+  throws(() => aclEngine.applyChmodGroup(entries, { operator: '-', perms: 8 }));
+});
+
+test('ACL engine: recalculateMask computes union of all masked entries', () => {
+  const entries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'bob', perms: 5 },
+    { tag: 'group', qualifier: '', perms: 4 },
+    { tag: 'group', qualifier: 'devs', perms: 3 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+
+  const recalc = aclEngine.recalculateMask(entries);
+  // Union of masked entries: bob(5) | group::(4) | devs(3) = 5|4|3 = 7
+  equal(recalc.recalculatedMask, 7);
+  equal(recalc.recalculatedText, 'rwx');
+  equal(recalc.currentMask, 7);
+  equal(recalc.needsUpdate, false);
+
+  // When mask is too restrictive
+  const restrictive = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'bob', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 1 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  const recalc2 = aclEngine.recalculateMask(restrictive);
+  equal(recalc2.recalculatedMask, 7);
+  equal(recalc2.currentMask, 1);
+  equal(recalc2.needsUpdate, true);
+});
+
+test('ACL engine: all 5 presets load with valid entries and expected properties', () => {
+  equal(aclEngine.ACL_PRESETS.length, 5);
+  ok(Object.isFrozen(aclEngine.ACL_PRESETS));
+
+  const expectedIds = [
+    'deploy-bot-shared-release',
+    'chmod-gw-mask-clamp-trap',
+    'web-root-readonly-auditor',
+    'sudoers-backup-lockout',
+    'ci-runner-cache-poisoning'
+  ];
+  for (const id of expectedIds) {
+    const preset = aclEngine.aclPresetById(id);
+    ok(preset !== null, `preset ${id} exists`);
+    ok(preset.title.length > 5, `preset ${id} has title`);
+    ok(preset.targetName.length > 0, `preset ${id} has target`);
+    ok(preset.description.length > 20, `preset ${id} has description`);
+    ok(preset.entries.length >= 5, `preset ${id} has enough entries`);
+    ok(Object.isFrozen(preset), `preset ${id} is frozen`);
+    ok(Object.isFrozen(preset.entries), `preset ${id} entries frozen`);
+
+    // Entries must be valid
+    const normalized = aclEngine.normalizeAcl(preset.entries);
+    equal(normalized.length, preset.entries.length, `preset ${id} entries valid`);
+  }
+
+  equal(aclEngine.aclPresetById('nonexistent'), null);
+
+  // The trap preset has a trapOperation
+  const trapPreset = aclEngine.aclPresetById('chmod-gw-mask-clamp-trap');
+  ok(trapPreset.trapOperation);
+  equal(trapPreset.trapOperation.operator, '-');
+  equal(trapPreset.trapOperation.perms, 2);
+});
+
+test('ACL engine: chmod-gw-mask-clamp-trap preset demonstrates the classic trap', () => {
+  const preset = aclEngine.aclPresetById('chmod-gw-mask-clamp-trap');
+  const trap = aclEngine.applyChmodGroup(preset.entries, preset.trapOperation);
+  equal(trap.trapSprung, true);
+  ok(trap.clampedEntries.length > 0);
+  // At least one named user loses write
+  const namedUserClamped = trap.clampedEntries.some((e) => e.label.startsWith('user:') && e.label !== 'user::' && e.lostBits & 2);
+  ok(namedUserClamped, 'named user loses write bit');
+});
+
+test('ACL engine: simulateAcl integrates effective rights, getfacl, setfacl, and trap', () => {
+  const preset = aclEngine.aclPresetById('deploy-bot-shared-release');
+  const sim = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName
+  });
+
+  ok(sim.entries.length > 0);
+  ok(sim.effective.length === sim.entries.length);
+  ok(sim.mask !== null);
+  ok(sim.getfacl.includes('# file:'));
+  ok(sim.setfaclSet.startsWith('setfacl --set='));
+  ok(Array.isArray(sim.setfaclModify));
+  ok(sim.maskRecalculation);
+  equal(sim.trap, null);
+
+  // With a group operation
+  const simWithTrap = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName,
+    groupOperation: 'g-w'
+  });
+  ok(simWithTrap.trap !== null);
+
+  // With string group operation
+  const simString = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName,
+    groupOperation: 'g-w'
+  });
+  ok(simString.trap !== null);
+});
+
+test('ACL engine: exports are present and frozen', () => {
+  ok(typeof aclEngine.computeEffective === 'function');
+  ok(typeof aclEngine.parseAclText === 'function');
+  ok(typeof aclEngine.formatAclLines === 'function');
+  ok(typeof aclEngine.getfaclPreview === 'function');
+  ok(typeof aclEngine.setfaclCommand === 'function');
+  ok(typeof aclEngine.setfaclModifyCommands === 'function');
+  ok(typeof aclEngine.applyChmodGroup === 'function');
+  ok(typeof aclEngine.parseGroupOperation === 'function');
+  ok(typeof aclEngine.recalculateMask === 'function');
+  ok(typeof aclEngine.simulateAcl === 'function');
+  ok(typeof aclEngine.shellQuote === 'function');
+  ok(typeof aclEngine.aclPresetById === 'function');
+  ok(typeof aclEngine.normalizeAcl === 'function');
+  ok(typeof aclEngine.normalizeEntry === 'function');
+  ok(typeof aclEngine.formatPermText === 'function');
+  ok(typeof aclEngine.parsePermText === 'function');
+  ok(typeof aclEngine.permLetters === 'function');
+  ok(Array.isArray(aclEngine.ACL_PRESETS));
+  ok(Object.isFrozen(aclEngine.ACL_PRESETS));
+  equal(aclEngine.PERM_READ, 4);
+  equal(aclEngine.PERM_WRITE, 2);
+  equal(aclEngine.PERM_EXECUTE, 1);
+  equal(aclEngine.PERM_ALL, 7);
+  equal(aclEngine.PERM_NONE, 0);
+});
+
+test('ACL engine: attaches as browser global without requiring a DOM', () => {
+  const source = readProjectFile('src/acl_engine.js');
+  const sandbox = {};
+  vm.runInNewContext(source, sandbox, { filename: 'acl_engine.js' });
+  ok(sandbox.ChmodMapAclEngine);
+  equal(sandbox.ChmodMapAclEngine.formatPermText(5), 'r-x');
+  equal(sandbox.ChmodMapAclEngine.ACL_PRESETS.length, 5);
+});
+
+test('ACL lab UI elements exist in index.html and are wired in app.js', () => {
+  const html = readProjectFile('index.html');
+  const app = readProjectFile('src/app.js');
+
+  for (const id of [
+    'aclLabPanel', 'aclPresetRow', 'aclTargetInput', 'aclGroupOpInput',
+    'aclSimulateTrapButton', 'aclError', 'aclEntriesTable', 'aclDiagram',
+    'aclTrapResult', 'aclGetfaclOutput', 'aclSetfaclOutput',
+    'aclCopyGetfacl', 'aclCopySetfacl'
+  ]) {
+    ok(html.includes('id="' + id + '"'), 'index.html missing #' + id);
+    ok(app.includes("byId('" + id + "')"), 'app.js missing byId for ' + id);
+  }
+
+  ok(html.includes('href="#aclLabPanel"'));
+  ok(html.includes('src/acl_engine.js'));
+  ok(app.includes('ChmodMapAclEngine'));
+  ok(app.includes('aclEngine.simulateAcl'));
+  ok(app.includes('aclEngine.ACL_PRESETS'));
+  ok(app.includes('renderAclLab'));
+  ok(app.includes('renderAclPresetRow'));
+  ok(app.includes('renderAclEntriesTable'));
+  ok(app.includes('renderAclDiagram'));
+  ok(app.includes('renderAclTrapResult'));
+});
+
+test('ACL lab rendering uses createElement, createElementNS, and textContent, never innerHTML with user data', () => {
+  const app = readProjectFile('src/app.js');
+  const aclStart = app.indexOf('function renderAclPresetRow');
+  const aclEnd = app.indexOf('function wireEvents');
+  ok(aclStart !== -1);
+  ok(aclEnd !== -1);
+  const aclCode = app.slice(aclStart, aclEnd);
+  equal(aclCode.includes('innerHTML'), false, 'ACL lab code must not use innerHTML');
+  equal(aclCode.includes('insertAdjacentHTML'), false, 'ACL lab code must not use insertAdjacentHTML');
+  equal(aclCode.includes('outerHTML'), false, 'ACL lab code must not use outerHTML');
+  equal(aclCode.includes('document.write'), false, 'ACL lab code must not use document.write');
+  ok(aclCode.includes('createElement'));
+  ok(aclCode.includes('createElementNS'));
+  ok(aclCode.includes('textContent'));
+});
+
+test('ACL lab CSS classes exist for all rendered elements', () => {
+  const css = readProjectFile('styles.css');
+  for (const cls of [
+    'acl-preset-row', 'acl-preset-button', 'acl-lab-controls',
+    'acl-entries-table', 'acl-table', 'acl-row-clamped',
+    'acl-perms-cell', 'acl-masked-cell', 'acl-effective-cell',
+    'acl-status-badge', 'acl-status-clamped', 'acl-status-pass', 'acl-status-direct',
+    'acl-diagram', 'acl-diagram-header', 'acl-diagram-label',
+    'acl-diagram-cell', 'acl-cell-raw', 'acl-cell-mask',
+    'acl-cell-effective', 'acl-cell-clamped', 'acl-diagram-cell-text',
+    'acl-text-clamped', 'acl-diagram-and', 'acl-diagram-bypass',
+    'acl-diagram-clamped-note', 'acl-mask-ceiling-line', 'acl-mask-ceiling-label',
+    'acl-diagram-legend', 'acl-trap-result', 'acl-trap-note',
+    'acl-trap-card', 'acl-trap-sprung', 'acl-trap-safe',
+    'acl-trap-heading', 'acl-trap-summary', 'acl-trap-list', 'acl-trap-item',
+    'acl-output-grid', 'acl-output-card', 'acl-output-label',
+    'acl-getfacl-output', 'acl-setfacl-output'
+  ]) {
+    ok(css.includes('.' + cls), 'styles.css missing .' + cls);
+  }
+});
+
+test('ACL lab preset buttons meet 44px minimum touch target', () => {
+  const css = readProjectFile('styles.css').replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(/\.acl-preset-button\s*\{[^}]*min-height:\s*44px/.test(css), 'acl-preset-button needs min-height: 44px');
+});
+
+test('ACL lab print styles hide interactive controls and show summary', () => {
+  const css = readProjectFile('styles.css');
+  const printStart = css.indexOf('@media print');
+  ok(printStart !== -1);
+  const printCss = css.slice(printStart);
+  ok(printCss.includes('#aclPresetRow'));
+  ok(printCss.includes('.acl-lab-controls'));
+  ok(printCss.includes('.acl-output-card .button'));
+  ok(printCss.includes('.acl-diagram'));
+  ok(printCss.includes('.acl-trap-card'));
+});
+
+test('ACL lab responsive rules exist for mobile viewports', () => {
+  const css = readProjectFile('styles.css');
+  const mobile780 = css.indexOf('@media (max-width: 780px)');
+  ok(mobile780 !== -1);
+  const afterMobile = css.slice(mobile780);
+  ok(afterMobile.includes('.acl-preset-row'));
+  ok(afterMobile.includes('.acl-lab-controls'));
+  ok(afterMobile.includes('.acl-output-grid'));
+  const mobile430 = css.indexOf('@media (max-width: 430px)');
+  ok(mobile430 !== -1);
+  const after430 = css.slice(mobile430);
+  ok(after430.includes('.acl-diagram'));
+  ok(after430.includes('.acl-table'));
+});
+
+test('service worker precaches src/acl_engine.js in chmodmap-v11', () => {
+  const source = readProjectFile('sw.js');
+  ok(source.includes("CACHE_PREFIX + 'v11'"));
+  ok(source.includes('./src/acl_engine.js'));
+  ok(source.includes('./src/chmod_engine.js'));
+  ok(source.includes('./src/app.js'));
+});
+
+test('package.json check script includes src/acl_engine.js', () => {
+  const packageJson = JSON.parse(readProjectFile('package.json'));
+  match(packageJson.scripts.check, /node --check src\/acl_engine\.js/);
+  match(packageJson.scripts.check, /node --check src\/chmod_engine\.js/);
+  match(packageJson.scripts.check, /node --check src\/app\.js/);
+  match(packageJson.scripts.check, /node --check sw\.js/);
+  match(packageJson.scripts.check, /node --check tests\/chmodmap\.test\.mjs/);
 });
 
 test('assertion budget is satisfied', () => {

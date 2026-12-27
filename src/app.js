@@ -2,6 +2,7 @@
   'use strict';
 
   const engine = globalThis.ChmodMapEngine;
+  const aclEngine = globalThis.ChmodMapAclEngine;
   const STORAGE_KEY = 'chmodmap.workspace.v1';
   const UMASK_EXAMPLES = [0o011, 0o022, 0o027];
   const AUDIT_EXAMPLE = [
@@ -19,6 +20,9 @@
 
   if (!engine) {
     throw new Error('ChmodMap engine did not load');
+  }
+  if (!aclEngine) {
+    throw new Error('ChmodMap ACL engine did not load');
   }
 
   function byId(id) {
@@ -132,6 +136,19 @@
     pathLabError: byId('pathLabError'),
     pathLabHardenButton: byId('pathLabHardenButton'),
     pathLabUndoButton: byId('pathLabUndoButton'),
+    aclLabPanel: byId('aclLabPanel'),
+    aclPresetRow: byId('aclPresetRow'),
+    aclTargetInput: byId('aclTargetInput'),
+    aclGroupOpInput: byId('aclGroupOpInput'),
+    aclSimulateTrapButton: byId('aclSimulateTrapButton'),
+    aclError: byId('aclError'),
+    aclEntriesTable: byId('aclEntriesTable'),
+    aclDiagram: byId('aclDiagram'),
+    aclTrapResult: byId('aclTrapResult'),
+    aclGetfaclOutput: byId('aclGetfaclOutput'),
+    aclSetfaclOutput: byId('aclSetfaclOutput'),
+    aclCopyGetfacl: byId('aclCopyGetfacl'),
+    aclCopySetfacl: byId('aclCopySetfacl'),
     toast: byId('toast'),
     statusLive: byId('statusLive')
   };
@@ -156,6 +173,30 @@
   }
 
   resetPathLabSegments();
+
+  // ACL Lab state: active preset, target path, and pending trap simulation
+  const aclLabState = {
+    presetId: 'deploy-bot-shared-release',
+    entries: null,
+    targetName: '/srv/releases/current',
+    groupOperation: '',
+    trapResult: null
+  };
+
+  function resetAclLabEntries() {
+    const preset = aclEngine.aclPresetById(aclLabState.presetId);
+    if (!preset) return;
+    aclLabState.entries = preset.entries.map(function copyEntry(entry) {
+      return { tag: entry.tag, qualifier: entry.qualifier, perms: entry.perms };
+    });
+    aclLabState.targetName = preset.targetName;
+    aclLabState.groupOperation = preset.trapOperation
+      ? 'g' + preset.trapOperation.operator + aclEngine.permLetters(preset.trapOperation.perms)
+      : '';
+    aclLabState.trapResult = null;
+  }
+
+  resetAclLabEntries();
 
   // Diff simulator state: pending change and undo stack
   const diffState = {
@@ -657,6 +698,7 @@
     renderAccessMatrix(simulation);
     renderFindings(simulation);
     renderPathLab();
+    renderAclLab();
     restoreFocusSnapshot(focusSnapshot);
 
     if (settings.message) {
@@ -1268,6 +1310,335 @@
     simulateDiff();
   }
 
+  function renderAclPresetRow() {
+    elements.aclPresetRow.textContent = '';
+    for (const preset of aclEngine.ACL_PRESETS) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'preset-button acl-preset-button' + (aclLabState.presetId === preset.id ? ' is-active' : '');
+      button.setAttribute('data-acl-preset-id', preset.id);
+      button.setAttribute('aria-pressed', aclLabState.presetId === preset.id ? 'true' : 'false');
+      const name = document.createElement('span');
+      name.className = 'preset-name';
+      name.textContent = preset.title;
+      const target = document.createElement('span');
+      target.className = 'preset-mode';
+      target.textContent = preset.targetName;
+      const summary = document.createElement('span');
+      summary.className = 'preset-summary';
+      summary.textContent = preset.description;
+      button.appendChild(name);
+      button.appendChild(target);
+      button.appendChild(summary);
+      elements.aclPresetRow.appendChild(button);
+    }
+  }
+
+  function renderAclEntriesTable(simulation) {
+    elements.aclEntriesTable.textContent = '';
+    const table = document.createElement('table');
+    table.className = 'acl-table';
+    table.setAttribute('aria-label', 'ACL entries with effective rights');
+
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const label of ['Entry', 'Perms', 'Masked', 'Effective', 'Status']) {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+
+    const tbody = document.createElement('tbody');
+    for (const row of simulation.effective) {
+      const tr = document.createElement('tr');
+      if (row.clamped) tr.className = 'acl-row-clamped';
+
+      const entryCell = document.createElement('td');
+      const entryCode = document.createElement('code');
+      entryCode.textContent = row.label;
+      entryCell.appendChild(entryCode);
+      tr.appendChild(entryCell);
+
+      const permsCell = document.createElement('td');
+      permsCell.textContent = row.permsText;
+      permsCell.className = 'acl-perms-cell';
+      tr.appendChild(permsCell);
+
+      const maskedCell = document.createElement('td');
+      maskedCell.textContent = row.masked ? 'yes (' + row.maskPermsText + ')' : 'no';
+      maskedCell.className = 'acl-masked-cell';
+      tr.appendChild(maskedCell);
+
+      const effectiveCell = document.createElement('td');
+      effectiveCell.textContent = row.effectiveText;
+      effectiveCell.className = 'acl-effective-cell' + (row.clamped ? ' is-clamped' : '');
+      tr.appendChild(effectiveCell);
+
+      const statusCell = document.createElement('td');
+      if (row.clamped) {
+        const badge = document.createElement('span');
+        badge.className = 'acl-status-badge acl-status-clamped';
+        badge.textContent = 'clamped -' + row.lostText.replace(/-/g, '');
+        statusCell.appendChild(badge);
+      } else if (row.masked) {
+        const badge = document.createElement('span');
+        badge.className = 'acl-status-badge acl-status-pass';
+        badge.textContent = 'full';
+        statusCell.appendChild(badge);
+      } else {
+        const badge = document.createElement('span');
+        badge.className = 'acl-status-badge acl-status-direct';
+        badge.textContent = 'direct';
+        statusCell.appendChild(badge);
+      }
+      tr.appendChild(statusCell);
+
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    elements.aclEntriesTable.appendChild(table);
+  }
+
+  function renderAclDiagram(simulation) {
+    elements.aclDiagram.textContent = '';
+    const SVG_NS = 'http' + '://www.w3.org/2000/svg';
+    const rows = simulation.effective;
+    const rowHeight = 52;
+    const top = 50;
+    const labelWidth = 180;
+    const cellWidth = 70;
+    const gap = 8;
+    const maskColX = labelWidth + 3 * (cellWidth + gap) + 20;
+    const effColX = maskColX + cellWidth + 40;
+    const totalWidth = effColX + cellWidth + 20;
+    const totalHeight = top + rows.length * rowHeight + 50;
+
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + totalWidth + ' ' + totalHeight);
+    svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', 'ACL mask filtering diagram showing how mask:: clamps named entries');
+
+    // Column headers
+    const headers = [
+      { x: 12, label: 'ACL entry', anchor: 'start' },
+      { x: labelWidth + cellWidth / 2, label: 'raw', anchor: 'middle' },
+      { x: maskColX + cellWidth / 2, label: 'mask::', anchor: 'middle' },
+      { x: effColX + cellWidth / 2, label: 'effective', anchor: 'middle' }
+    ];
+    for (const header of headers) {
+      const text = document.createElementNS(SVG_NS, 'text');
+      text.setAttribute('x', String(header.x));
+      text.setAttribute('y', '22');
+      text.setAttribute('text-anchor', header.anchor);
+      text.setAttribute('class', 'acl-diagram-header');
+      text.textContent = header.label;
+      svg.appendChild(text);
+    }
+
+    // Mask ceiling line
+    const mask = simulation.mask;
+    if (mask) {
+      const ceilingY = top - 8;
+      const line = document.createElementNS(SVG_NS, 'line');
+      line.setAttribute('x1', String(labelWidth - 8));
+      line.setAttribute('y1', String(ceilingY));
+      line.setAttribute('x2', String(totalWidth - 12));
+      line.setAttribute('y2', String(ceilingY));
+      line.setAttribute('class', 'acl-mask-ceiling-line');
+      svg.appendChild(line);
+      const ceilingLabel = document.createElementNS(SVG_NS, 'text');
+      ceilingLabel.setAttribute('x', String(labelWidth - 8));
+      ceilingLabel.setAttribute('y', String(ceilingY - 6));
+      ceilingLabel.setAttribute('class', 'acl-mask-ceiling-label');
+      ceilingLabel.textContent = 'mask:: ' + mask.text + ' ceiling';
+      svg.appendChild(ceilingLabel);
+    }
+
+    for (let index = 0; index < rows.length; index += 1) {
+      const row = rows[index];
+      const y = top + index * rowHeight;
+      const centerY = y + rowHeight / 2 + 5;
+
+      // Entry label
+      const label = document.createElementNS(SVG_NS, 'text');
+      label.setAttribute('x', '12');
+      label.setAttribute('y', String(centerY));
+      label.setAttribute('class', 'acl-diagram-label');
+      label.textContent = row.label;
+      svg.appendChild(label);
+
+      // Raw perms cell
+      const rawRect = document.createElementNS(SVG_NS, 'rect');
+      rawRect.setAttribute('x', String(labelWidth));
+      rawRect.setAttribute('y', String(y + 6));
+      rawRect.setAttribute('width', String(cellWidth));
+      rawRect.setAttribute('height', String(rowHeight - 12));
+      rawRect.setAttribute('rx', '6');
+      rawRect.setAttribute('class', 'acl-diagram-cell acl-cell-raw');
+      svg.appendChild(rawRect);
+      const rawText = document.createElementNS(SVG_NS, 'text');
+      rawText.setAttribute('x', String(labelWidth + cellWidth / 2));
+      rawText.setAttribute('y', String(centerY));
+      rawText.setAttribute('text-anchor', 'middle');
+      rawText.setAttribute('class', 'acl-diagram-cell-text');
+      rawText.textContent = row.permsText;
+      svg.appendChild(rawText);
+
+      // Mask filter cell (only for masked entries)
+      if (row.masked) {
+        const maskRect = document.createElementNS(SVG_NS, 'rect');
+        maskRect.setAttribute('x', String(maskColX));
+        maskRect.setAttribute('y', String(y + 6));
+        maskRect.setAttribute('width', String(cellWidth));
+        maskRect.setAttribute('height', String(rowHeight - 12));
+        maskRect.setAttribute('rx', '6');
+        maskRect.setAttribute('class', 'acl-diagram-cell acl-cell-mask');
+        svg.appendChild(maskRect);
+        const maskText = document.createElementNS(SVG_NS, 'text');
+        maskText.setAttribute('x', String(maskColX + cellWidth / 2));
+        maskText.setAttribute('y', String(centerY));
+        maskText.setAttribute('text-anchor', 'middle');
+        maskText.setAttribute('class', 'acl-diagram-cell-text');
+        maskText.textContent = row.maskPermsText;
+        svg.appendChild(maskText);
+
+        // AND connector
+        const andText = document.createElementNS(SVG_NS, 'text');
+        andText.setAttribute('x', String(maskColX + cellWidth + 20));
+        andText.setAttribute('y', String(centerY));
+        andText.setAttribute('text-anchor', 'middle');
+        andText.setAttribute('class', 'acl-diagram-and');
+        andText.textContent = '&';
+        svg.appendChild(andText);
+      } else {
+        const bypassText = document.createElementNS(SVG_NS, 'text');
+        bypassText.setAttribute('x', String(maskColX + cellWidth / 2));
+        bypassText.setAttribute('y', String(centerY));
+        bypassText.setAttribute('text-anchor', 'middle');
+        bypassText.setAttribute('class', 'acl-diagram-bypass');
+        bypassText.textContent = 'bypass';
+        svg.appendChild(bypassText);
+      }
+
+      // Effective perms cell
+      const effRect = document.createElementNS(SVG_NS, 'rect');
+      effRect.setAttribute('x', String(effColX));
+      effRect.setAttribute('y', String(y + 6));
+      effRect.setAttribute('width', String(cellWidth));
+      effRect.setAttribute('height', String(rowHeight - 12));
+      effRect.setAttribute('rx', '6');
+      effRect.setAttribute('class', 'acl-diagram-cell ' + (row.clamped ? 'acl-cell-clamped' : 'acl-cell-effective'));
+      svg.appendChild(effRect);
+      const effText = document.createElementNS(SVG_NS, 'text');
+      effText.setAttribute('x', String(effColX + cellWidth / 2));
+      effText.setAttribute('y', String(centerY));
+      effText.setAttribute('text-anchor', 'middle');
+      effText.setAttribute('class', 'acl-diagram-cell-text' + (row.clamped ? ' acl-text-clamped' : ''));
+      effText.textContent = row.effectiveText;
+      svg.appendChild(effText);
+
+      // Clamped indicator
+      if (row.clamped) {
+        const clampedNote = document.createElementNS(SVG_NS, 'text');
+        clampedNote.setAttribute('x', String(effColX + cellWidth + 8));
+        clampedNote.setAttribute('y', String(centerY));
+        clampedNote.setAttribute('class', 'acl-diagram-clamped-note');
+        clampedNote.textContent = 'lost ' + row.lostText;
+        svg.appendChild(clampedNote);
+      }
+    }
+
+    // Legend
+    const legendY = totalHeight - 18;
+    const legend = document.createElementNS(SVG_NS, 'text');
+    legend.setAttribute('x', '12');
+    legend.setAttribute('y', String(legendY));
+    legend.setAttribute('class', 'acl-diagram-legend');
+    legend.textContent = 'effective = raw & mask:: for named users, owning group, named groups. user:: and other:: bypass the mask.';
+    svg.appendChild(legend);
+
+    elements.aclDiagram.appendChild(svg);
+  }
+
+  function renderAclTrapResult(simulation) {
+    elements.aclTrapResult.textContent = '';
+    if (!simulation.trap) {
+      if (aclLabState.groupOperation.trim() !== '') {
+        const note = document.createElement('p');
+        note.className = 'acl-trap-note';
+        note.textContent = 'Enter a group operation like g-w and click Simulate to see the mask-clamp trap.';
+        elements.aclTrapResult.appendChild(note);
+      }
+      return;
+    }
+
+    const trap = simulation.trap;
+    const card = document.createElement('div');
+    card.className = 'acl-trap-card' + (trap.trapSprung ? ' acl-trap-sprung' : ' acl-trap-safe');
+
+    const heading = document.createElement('h3');
+    heading.className = 'acl-trap-heading';
+    heading.textContent = trap.trapSprung ? 'Mask-Clamp Trap Sprung' : 'No Effective Rights Changed';
+    card.appendChild(heading);
+
+    const summary = document.createElement('p');
+    summary.className = 'acl-trap-summary';
+    summary.textContent = trap.summary;
+    card.appendChild(summary);
+
+    if (trap.clampedEntries.length > 0) {
+      const list = document.createElement('ul');
+      list.className = 'acl-trap-list';
+      for (const entry of trap.clampedEntries) {
+        const item = document.createElement('li');
+        item.className = 'acl-trap-item';
+        const label = document.createElement('code');
+        label.textContent = entry.label;
+        const change = document.createElement('span');
+        change.textContent = ' ' + entry.beforeText + ' -> ' + entry.afterText +
+          (entry.lostBits ? ' (lost ' + entry.lostText + ')' : '') +
+          (entry.gainedBits ? ' (gained ' + entry.gainedText + ')' : '');
+        item.appendChild(label);
+        item.appendChild(change);
+        list.appendChild(item);
+      }
+      card.appendChild(list);
+    }
+
+    elements.aclTrapResult.appendChild(card);
+  }
+
+  function renderAclLab() {
+    if (!aclLabState.entries) return;
+    let simulation;
+    try {
+      simulation = aclEngine.simulateAcl({
+        entries: aclLabState.entries,
+        targetName: aclLabState.targetName,
+        groupOperation: aclLabState.groupOperation.trim() === '' ? null : aclLabState.groupOperation.trim()
+      });
+      aclLabState.trapResult = simulation.trap;
+      setError(elements.aclError, '');
+    } catch (error) {
+      setError(elements.aclError, error.message);
+      return;
+    }
+
+    renderAclPresetRow();
+    renderAclEntriesTable(simulation);
+    renderAclDiagram(simulation);
+    renderAclTrapResult(simulation);
+
+    syncInput(elements.aclTargetInput, aclLabState.targetName);
+    syncInput(elements.aclGroupOpInput, aclLabState.groupOperation);
+
+    elements.aclGetfaclOutput.textContent = simulation.getfacl;
+    elements.aclSetfaclOutput.textContent = simulation.setfaclSet;
+  }
+
   function wireEvents() {
     window.addEventListener('resize', function onWindowResize() {
       clearTimeout(wireEvents.resizeTimer);
@@ -1577,6 +1948,52 @@
       const button = event.target.closest('[data-path-cmd]');
       if (!button) return;
       copyText(button.getAttribute('data-path-cmd'), 'Command copied.');
+    });
+
+    elements.aclPresetRow.addEventListener('click', function onAclPresetClick(event) {
+      const button = event.target.closest('[data-acl-preset-id]');
+      if (!button) return;
+      const presetId = button.getAttribute('data-acl-preset-id');
+      const preset = aclEngine.aclPresetById(presetId);
+      if (!preset) return;
+      aclLabState.presetId = presetId;
+      resetAclLabEntries();
+      renderAclLab();
+      announce(preset.title + ' loaded.');
+      showToast(preset.title + ' loaded.');
+    });
+
+    elements.aclTargetInput.addEventListener('input', function onAclTargetInput() {
+      aclLabState.targetName = elements.aclTargetInput.value.slice(0, 240) || 'path';
+      renderAclLab();
+    });
+
+    elements.aclGroupOpInput.addEventListener('input', function onAclGroupOpInput() {
+      aclLabState.groupOperation = elements.aclGroupOpInput.value.slice(0, 8);
+    });
+
+    elements.aclGroupOpInput.addEventListener('keydown', function onAclGroupOpKeydown(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        aclLabState.groupOperation = elements.aclGroupOpInput.value.slice(0, 8);
+        renderAclLab();
+      }
+    });
+
+    elements.aclSimulateTrapButton.addEventListener('click', function onAclSimulateTrap() {
+      aclLabState.groupOperation = elements.aclGroupOpInput.value.slice(0, 8);
+      renderAclLab();
+      if (aclLabState.trapResult) {
+        announce(aclLabState.trapResult.trapSprung ? 'Mask-clamp trap sprung.' : 'No effective rights changed.');
+      }
+    });
+
+    elements.aclCopyGetfacl.addEventListener('click', function onAclCopyGetfacl() {
+      copyText(elements.aclGetfaclOutput.textContent, 'getfacl output copied.');
+    });
+
+    elements.aclCopySetfacl.addEventListener('click', function onAclCopySetfacl() {
+      copyText(elements.aclSetfaclOutput.textContent, 'setfacl command copied.');
     });
   }
 
