@@ -453,6 +453,169 @@ test('umask creation reports every octal string with four digits', () => {
   equal(staticOutput('inverseUmask'), defaults.inverseUmaskOctal);
 });
 
+test('umask simulator presets produce exact file and directory creation modes', () => {
+  equal(engine.UMASK_PRESETS.length, 4);
+  const expected = [
+    ['default-0022', 0o022, '0644', '0755', '-rw-r--r--', 'drwxr-xr-x'],
+    ['team-private-0027', 0o027, '0640', '0750', '-rw-r-----', 'drwxr-x---'],
+    ['strict-private-0077', 0o077, '0600', '0700', '-rw-------', 'drwx------'],
+    ['collaborative-0002', 0o002, '0664', '0775', '-rw-rw-r--', 'drwxrwxr-x']
+  ];
+  for (const [id, umask, fileOctal, dirOctal, fileLs, dirLs] of expected) {
+    const preset = engine.umaskPresetById(id);
+    ok(preset, id);
+    equal(preset.umask, umask, id);
+    const creation = engine.umaskCreation(preset.umask);
+    equal(creation.fileModeOctal, fileOctal, id + ' file');
+    equal(creation.directoryModeOctal, dirOctal, id + ' dir');
+    equal(engine.modeToLsString(creation.fileMode, 'file'), fileLs, id + ' file ls');
+    equal(engine.modeToLsString(creation.directoryMode, 'directory'), dirLs, id + ' dir ls');
+    equal(creation.fileMode, 0o666 & ~umask, id + ' file math');
+    equal(creation.directoryMode, 0o777 & ~umask, id + ' dir math');
+  }
+  equal(engine.umaskPresetById('missing'), null);
+});
+
+test('umask simulator handles edge cases 0000, 0777, and rejects invalid input', () => {
+  const zero = engine.umaskCreation(0o000);
+  equal(zero.fileModeOctal, '0666');
+  equal(zero.directoryModeOctal, '0777');
+  equal(zero.fileMode, 0o666 & ~0);
+  equal(zero.directoryMode, 0o777 & ~0);
+
+  const full = engine.umaskCreation(0o777);
+  equal(full.fileModeOctal, '0000');
+  equal(full.directoryModeOctal, '0000');
+  equal(full.fileMode, 0o666 & ~0o777);
+  equal(full.directoryMode, 0o777 & ~0o777);
+
+  const custom = engine.umaskCreation(0o002);
+  equal(custom.fileModeOctal, '0664');
+  equal(custom.directoryModeOctal, '0775');
+
+  throws(() => engine.parseUmask('888'));
+  throws(() => engine.parseUmask('1777'));
+  throws(() => engine.parseUmask(''));
+  throws(() => engine.parseUmask('0o22'));
+  throws(() => engine.parseUmask('-1'));
+  throws(() => engine.parseUmask('22a'));
+  throws(() => engine.umaskCreation('999'));
+});
+
+test('umask security verdict matches the resulting permission exposure', () => {
+  const strict = engine.umaskSecurityVerdict(0o077);
+  equal(strict.level, 'strict');
+  match(strict.text, /[Oo]wner-only/);
+
+  const team = engine.umaskSecurityVerdict(0o027);
+  equal(team.level, 'good');
+  match(team.text, /[Tt]eam-private/);
+
+  const collaborative = engine.umaskSecurityVerdict(0o002);
+  equal(collaborative.level, 'high');
+  match(collaborative.text, /[Gg]roup-writable and world-readable/);
+
+  const defaultUmask = engine.umaskSecurityVerdict(0o022);
+  equal(defaultUmask.level, 'warning');
+  match(defaultUmask.text, /[Ww]orld-readable/);
+
+  const worldWritable = engine.umaskSecurityVerdict(0o000);
+  equal(worldWritable.level, 'critical');
+  match(worldWritable.text, /[Ww]orld-writable/);
+
+  const otherWritable = engine.umaskSecurityVerdict(0o020);
+  equal(otherWritable.level, 'critical');
+  match(otherWritable.text, /[Ww]orld-writable/);
+
+  for (let umask = 0; umask <= 0o777; umask += 1) {
+    const verdict = engine.umaskSecurityVerdict(umask);
+    ok(['critical', 'high', 'warning', 'good', 'strict'].includes(verdict.level), `umask ${umask.toString(8)} level`);
+    ok(verdict.text.length > 20, `umask ${umask.toString(8)} text length`);
+  }
+});
+
+test('share hash encode and decode round-trip preserves mode and umask', () => {
+  const cases = [
+    [0o644, 0o022, '#mode=0644&umask=0022'],
+    [0o755, 0o027, '#mode=0755&umask=0027'],
+    [0o600, 0o077, '#mode=0600&umask=0077'],
+    [0o4755, 0o002, '#mode=4755&umask=0002'],
+    [0o1777, 0o000, '#mode=1777&umask=0000'],
+    [0o000, 0o777, '#mode=0000&umask=0777'],
+    [0o7777, 0o777, '#mode=7777&umask=0777']
+  ];
+  for (const [mode, umask, expectedHash] of cases) {
+    const hash = engine.encodeShareHash(mode, umask);
+    equal(hash, expectedHash, `encode ${mode.toString(8)} ${umask.toString(8)}`);
+    const decoded = engine.decodeShareHash(hash);
+    equal(decoded.mode, mode, `decode mode ${expectedHash}`);
+    equal(decoded.umask, umask, `decode umask ${expectedHash}`);
+  }
+
+  const modeOnly = engine.decodeShareHash('#mode=0644');
+  equal(modeOnly.mode, 0o644);
+  equal(modeOnly.umask, null);
+
+  equal(engine.decodeShareHash(''), null);
+  equal(engine.decodeShareHash('#'), null);
+  equal(engine.decodeShareHash(null), null);
+  equal(engine.decodeShareHash(undefined), null);
+
+  for (let mode = 0; mode <= 0o7777; mode += 1) {
+    for (const umask of [0o000, 0o022, 0o027, 0o077, 0o777]) {
+      const hash = engine.encodeShareHash(mode, umask);
+      const decoded = engine.decodeShareHash(hash);
+      equal(decoded.mode, mode, `round-trip mode ${mode.toString(8)}`);
+      equal(decoded.umask, umask, `round-trip umask ${umask.toString(8)}`);
+    }
+  }
+});
+
+test('share hash decode rejects malformed and hostile input', () => {
+  const invalid = [
+    '#mode=8888',
+    '#mode=0644&umask=8888',
+    '#mode=0644&umask=1777',
+    '#mode=0644&umask=022',
+    '#mode=0644&umask=00222',
+    '#mode=12345',
+    '#mode=',
+    '#mode',
+    '#umask=0022',
+    '#mode=0644&umask=',
+    '#mode=0644&foo=bar',
+    '#mode=0644&umask=0022&extra=1',
+    '#MODE=0644',
+    '#mode=0x644',
+    '#mode=-644',
+    '#mode= 644',
+    '#mode=0644 ',
+    ' #mode=0644',
+    '#mode=0644\n',
+    '#mode=0644<script>',
+    '#mode=0644&umask=0022#',
+    '#mode=0644&&umask=0022',
+    '#mode=0644;umask=0022',
+    'javascript:alert(1)',
+    '#mode=0644&umask=0022\u0000'
+  ];
+  for (const value of invalid) {
+    throws(() => engine.decodeShareHash(value), undefined, JSON.stringify(value));
+  }
+  throws(() => engine.decodeShareHash(42));
+  throws(() => engine.decodeShareHash({}));
+  throws(() => engine.decodeShareHash(['#mode=0644']));
+});
+
+test('share hash encode rejects invalid mode and umask input', () => {
+  throws(() => engine.encodeShareHash('8888', 0o022));
+  throws(() => engine.encodeShareHash(0o644, '1777'));
+  throws(() => engine.encodeShareHash('', ''));
+  throws(() => engine.encodeShareHash(null, null));
+  throws(() => engine.encodeShareHash(0o10000, 0o022));
+  throws(() => engine.encodeShareHash(0o644, 0o1000));
+});
+
 test('POSIX owner precedence denies owner even when group bits allow access', () => {
   const mode = 0o070;
   for (const action of ['read', 'write', 'execute_or_traverse']) {
@@ -1173,7 +1336,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v7'"));
+  ok(sw.includes("CACHE_PREFIX + 'v8'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/app.js'));
   ok(sw.includes('caches.open'));
@@ -1183,9 +1346,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v8 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v7'"));
+  ok(source.includes("CACHE_PREFIX + 'v8'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1225,7 +1388,7 @@ test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
-      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'other-app-v1']),
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'other-app-v1']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -1251,10 +1414,10 @@ test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v7 ./index.html', indexResponse);
+  store.set('chmodmap-v8 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1269,7 +1432,7 @@ test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v7');
+  equal(putCalls[0].cache, 'chmodmap-v8');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1284,15 +1447,15 @@ test('service worker scopes all cache reads to chmodmap-v7 with ignoreSearch and
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v7');
+  equal(assetMatch.cache, 'chmodmap-v8');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v7');
+  equal(navMatch.cache, 'chmodmap-v8');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v7'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v8'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {

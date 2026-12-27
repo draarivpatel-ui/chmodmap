@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 65 tests with 18427 assertions, all passing. `npm run check` validates syntax for all four JavaScript files.
+The suite runs 71 tests with 60546 assertions, all passing. `npm run check` validates syntax for all four JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -31,6 +31,9 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - Creation modes `0o666 & ~umask` for files and `0o777 & ~umask` for directories.
 - Effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules.
 - CSV, Markdown, and validated JSON workspace exports.
+- Interactive umask default-creation simulator with four presets (0022, 0027, 0077, 0002) and custom octal input, showing exact file and directory creation modes, symbolic notation, a plain-English security verdict, and a copy-ready `umask` command.
+- Zero-backend shareable permission links that encode the active mode and umask into a validated `#mode=NNNN&umask=NNNN` URL hash, with graceful malformed-hash dismissal on boot.
+- Ink-friendly `@media print` styling that produces a clean one-page permission remediation sheet.
 
 ## Security checks
 
@@ -72,4 +75,4 @@ AI assistance was used to draft and verify portions of this project, with the fi
 - `src/chmod_engine.js` contains the deterministic POSIX calculation engine.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v7`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v8`), with all cache reads scoped to that cache.

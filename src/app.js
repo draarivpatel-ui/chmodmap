@@ -72,6 +72,17 @@
     newDirMode: byId('newDirMode'),
     inverseUmask: byId('inverseUmask'),
     umaskDiagram: byId('umaskDiagram'),
+    umaskPresetRow: byId('umaskPresetRow'),
+    umaskSimInput: byId('umaskSimInput'),
+    umaskSimError: byId('umaskSimError'),
+    umaskSimFileOctal: byId('umaskSimFileOctal'),
+    umaskSimFileSymbolic: byId('umaskSimFileSymbolic'),
+    umaskSimDirOctal: byId('umaskSimDirOctal'),
+    umaskSimDirSymbolic: byId('umaskSimDirSymbolic'),
+    umaskSimVerdict: byId('umaskSimVerdict'),
+    umaskSimCommand: byId('umaskSimCommand'),
+    copyUmaskSimCommand: byId('copyUmaskSimCommand'),
+    copyShareLinkButton: byId('copyShareLinkButton'),
     childOwnedInput: byId('childOwnedInput'),
     accessMatrixBody: byId('accessMatrixBody'),
     accessExplanation: byId('accessExplanation'),
@@ -136,6 +147,29 @@
       assignRestoredState(engine.restoreWorkspace(raw));
     } catch (error) {
       return;
+    }
+  }
+
+  function applyShareHash() {
+    let decoded = null;
+    try {
+      decoded = engine.decodeShareHash(window.location.hash);
+    } catch (error) {
+      try {
+        history.replaceState(null, '', window.location.pathname + window.location.search);
+      } catch (historyError) {
+        window.location.hash = '';
+      }
+      return;
+    }
+    if (!decoded) return;
+    if (decoded.mode !== null && decoded.mode !== undefined) {
+      state.mode = decoded.mode;
+      state.presetId = null;
+    }
+    if (decoded.umask !== null && decoded.umask !== undefined) {
+      state.umask = decoded.umask;
+      state.presetId = null;
     }
   }
 
@@ -380,6 +414,28 @@
     elements.umaskDiagram.innerHTML = useCompact ? renderCompact() : renderWide();
   }
 
+  function renderUmaskSimulator(simulation) {
+    const creation = simulation.umask;
+    const verdict = engine.umaskSecurityVerdict(state.umask);
+
+    elements.umaskPresetRow.innerHTML = engine.UMASK_PRESETS.map(function renderPreset(preset) {
+      const active = state.umask === preset.umask ? ' is-active' : '';
+      return '<button type="button" class="preset-button umask-preset-button' + active + '" data-umask-preset-id="' + escapeHtml(preset.id) + '" aria-pressed="' + (state.umask === preset.umask ? 'true' : 'false') + '">' +
+        '<span class="preset-name">' + escapeHtml(preset.label) + '</span>' +
+        '<span class="preset-summary">' + escapeHtml(preset.description) + '</span>' +
+        '</button>';
+    }).join('');
+
+    syncInput(elements.umaskSimInput, engine.formatUmask(state.umask));
+    elements.umaskSimFileOctal.value = creation.fileModeOctal;
+    elements.umaskSimFileSymbolic.value = engine.modeToLsString(creation.fileMode, 'file');
+    elements.umaskSimDirOctal.value = creation.directoryModeOctal;
+    elements.umaskSimDirSymbolic.value = engine.modeToLsString(creation.directoryMode, 'directory');
+    elements.umaskSimVerdict.textContent = verdict.text;
+    elements.umaskSimVerdict.className = 'umask-sim-verdict verdict-' + verdict.level;
+    elements.umaskSimCommand.textContent = 'umask ' + creation.umaskOctal;
+  }
+
   function renderAccessMatrix(simulation) {
     elements.accessMatrixBody.innerHTML = simulation.access.map(function renderActor(row) {
       const cells = engine.ACTIONS.map(function renderAction(action) {
@@ -534,6 +590,7 @@
     elements.newDirMode.value = simulation.umask.directoryModeOctal;
     elements.inverseUmask.value = simulation.umask.inverseUmaskOctal;
     renderUmaskDiagram(simulation.umask);
+    renderUmaskSimulator(simulation);
     renderAccessMatrix(simulation);
     renderFindings(simulation);
     restoreFocusSnapshot(focusSnapshot);
@@ -708,6 +765,40 @@
       toggleUmaskBit(Number(bitElement.getAttribute('data-umask-bit')));
     });
 
+    elements.umaskPresetRow.addEventListener('click', function onUmaskPresetClick(event) {
+      const button = event.target.closest('[data-umask-preset-id]');
+      if (!button) return;
+      const preset = engine.umaskPresetById(button.getAttribute('data-umask-preset-id'));
+      if (!preset) return;
+      state.umask = preset.umask;
+      state.presetId = null;
+      setError(elements.umaskSimError, '');
+      renderAll({ message: 'umask preset ' + preset.label + ' loaded.' });
+      showToast('umask ' + engine.formatUmask(preset.umask) + ' applied.');
+    });
+
+    elements.umaskSimInput.addEventListener('input', function onUmaskSimInput() {
+      const text = elements.umaskSimInput.value.trim();
+      try {
+        state.umask = engine.parseUmask(text);
+        state.presetId = null;
+        setError(elements.umaskSimError, '');
+        renderAll({ message: 'umask is now ' + engine.formatUmask(state.umask) + '.' });
+      } catch (error) {
+        setError(elements.umaskSimError, error.message);
+      }
+    });
+
+    elements.copyUmaskSimCommand.addEventListener('click', function copyUmaskCommand() {
+      copyText(elements.umaskSimCommand.textContent, 'umask command copied.');
+    });
+
+    elements.copyShareLinkButton.addEventListener('click', function copyShareLink() {
+      const hash = engine.encodeShareHash(state.mode, state.umask);
+      const url = window.location.origin + window.location.pathname + hash;
+      copyText(url, 'Shareable link copied.');
+    });
+
     elements.childOwnedInput.addEventListener('change', function onChildOwnedChange() {
       state.childOwnedByActor = elements.childOwnedInput.checked;
       renderAll({ message: 'Child ownership simulation updated.' });
@@ -793,6 +884,7 @@
   }
 
   loadState();
+  applyShareHash();
   wireEvents();
   renderAudit();
   renderAll({ message: 'ChmodMap ready.' });

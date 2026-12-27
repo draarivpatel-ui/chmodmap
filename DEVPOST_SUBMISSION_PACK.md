@@ -9,11 +9,11 @@ POSIX permission bits are small, but the rules around them are not. Owner-class 
 
 ## What it does
 
-ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON.
+ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simulates exact 12-bit modes from 0000 through 7777, including SUID, SGID, and the sticky bit; symbolic chmod clauses with conditional X; umask creation math as bitwise AND-NOT; and effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules. It flags known risky modes such as world-writable targets, writable SUID binaries, and open SSH keys, suggests one-click hardening, and audits pasted ls -l listings with ranked findings and copy-ready fix commands. Workspaces export as CSV, Markdown, or validated JSON. Version 4 adds an interactive umask default-creation simulator with presets and custom input, zero-backend shareable permission links via validated URL hashes, and an ink-friendly print remediation sheet.
 
 ## How it was built
 
-The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v7` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
+The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and a deterministic calculation engine in plain JavaScript that runs unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v8` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, and accessibility contracts.
 
 ## Challenges
 
@@ -42,7 +42,7 @@ The project is a static site with zero dependencies and no build step: semantic 
 
 ## Verification
 
-- `npm test`: 65 tests, all passing, 18427 assertions.
+- `npm test`: 71 tests, all passing, 60546 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.

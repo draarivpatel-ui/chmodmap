@@ -189,6 +189,37 @@
           <p class="panel-note">Click a mask bit in the diagram to flip it. The result uses bitwise AND-NOT, so a masked write bit that is already absent does not subtract anything.</p>
         </section>
 
+        <section id="umaskSimulatorPanel" class="panel" aria-labelledby="umaskSimulatorTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="umaskSimulatorTitle">umask default-creation simulator</h2>
+            <button type="button" id="copyShareLinkButton" class="button button-secondary">Copy link</button>
+          </div>
+          <div id="umaskPresetRow" class="umask-preset-row" role="group" aria-label="Common umask presets"></div>
+          <div class="control-group">
+            <label for="umaskSimInput">Custom umask (3 or 4 octal digits)</label>
+            <input id="umaskSimInput" class="code-input" type="text" value="0022" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="4" aria-describedby="umaskSimHelp">
+            <p id="umaskSimHelp" class="field-note">Sets the default permissions masked out when new files and directories are created.</p>
+          </div>
+          <p id="umaskSimError" class="form-error" role="alert" hidden></p>
+          <div class="umask-sim-results" aria-live="polite">
+            <div class="umask-sim-card">
+              <span class="umask-sim-label">New file (0666 &amp; ~umask)</span>
+              <output id="umaskSimFileOctal" class="umask-sim-value">0644</output>
+              <output id="umaskSimFileSymbolic" class="umask-sim-symbolic">-rw-r--r--</output>
+            </div>
+            <div class="umask-sim-card">
+              <span class="umask-sim-label">New directory (0777 &amp; ~umask)</span>
+              <output id="umaskSimDirOctal" class="umask-sim-value">0755</output>
+              <output id="umaskSimDirSymbolic" class="umask-sim-symbolic">drwxr-xr-x</output>
+            </div>
+          </div>
+          <p id="umaskSimVerdict" class="umask-sim-verdict"></p>
+          <div class="command-card">
+            <code id="umaskSimCommand">umask 0022</code>
+            <button type="button" id="copyUmaskSimCommand" class="button button-quiet">Copy command</button>
+          </div>
+        </section>
+
         <section id="accessPanel" class="panel" aria-labelledby="accessTitle">
           <div class="section-heading-row split-heading">
             <h2 id="accessTitle">Effective access simulator</h2>

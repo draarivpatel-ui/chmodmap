@@ -852,6 +852,92 @@ tbody tr + tr {
   font-weight: 750;
 }
 
+.umask-preset-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-block-end: 0.85rem;
+}
+
+.umask-preset-button {
+  min-height: 2.75rem;
+}
+
+.umask-sim-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin-block: 0.85rem;
+}
+
+.umask-sim-card {
+  display: grid;
+  gap: 0.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  padding: 0.7rem;
+}
+
+.umask-sim-label {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.umask-sim-value {
+  display: block;
+  color: var(--text-strong);
+  font-family: var(--font-code);
+  font-size: 1.35rem;
+  font-weight: 900;
+}
+
+.umask-sim-symbolic {
+  display: block;
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.umask-sim-verdict {
+  margin: 0.55rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-inset);
+  color: var(--text-strong);
+  padding: 0.65rem 0.75rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.umask-sim-verdict.verdict-critical {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.umask-sim-verdict.verdict-high {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.umask-sim-verdict.verdict-warning {
+  border-color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.umask-sim-verdict.verdict-good {
+  border-color: var(--allow);
+  background: color-mix(in srgb, var(--allow) 12%, var(--surface-inset));
+}
+
+.umask-sim-verdict.verdict-strict {
+  border-color: var(--info);
+  background: var(--info-soft);
+}
+
 .inline-check {
   display: inline-flex;
   align-items: center;
@@ -1305,6 +1391,11 @@ tbody tr + tr {
   .umask-summary {
     grid-template-columns: 1fr;
   }
+
+  .umask-preset-row,
+  .umask-sim-results {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1358,6 +1449,8 @@ tbody tr + tr {
   .header-actions,
   .control-rail,
   #auditInput,
+  #umaskSimInput,
+  #umaskPresetRow,
   .restore-box,
   .button,
   .toast,
@@ -1375,8 +1468,13 @@ tbody tr + tr {
   .control-rail,
   .workspace-stack,
   .matrix-layout,
-  .export-grid {
+  .export-grid,
+  .umask-sim-results {
     display: block;
+  }
+
+  .umask-sim-card {
+    margin-block-end: 4mm;
   }
 
   .panel,

@@ -451,6 +451,96 @@
     };
   }
 
+  const UMASK_PRESETS = Object.freeze([
+    Object.freeze({
+      id: 'default-0022',
+      label: '0022 default',
+      umask: 0o022,
+      description: 'Standard multi-user default. Files 0644, directories 0755.'
+    }),
+    Object.freeze({
+      id: 'team-private-0027',
+      label: '0027 team-private',
+      umask: 0o027,
+      description: 'Team collaboration. Files 0640, directories 0750. Group read, no other access.'
+    }),
+    Object.freeze({
+      id: 'strict-private-0077',
+      label: '0077 strict-private',
+      umask: 0o077,
+      description: 'Owner only. Files 0600, directories 0700. No group or other access.'
+    }),
+    Object.freeze({
+      id: 'collaborative-0002',
+      label: '0002 collaborative',
+      umask: 0o002,
+      description: 'Group collaboration. Files 0664, directories 0775. Group write enabled.'
+    })
+  ]);
+
+  function umaskPresetById(id) {
+    return UMASK_PRESETS.find(function match(preset) { return preset.id === id; }) || null;
+  }
+
+  function umaskSecurityVerdict(umaskInput) {
+    const creation = umaskCreation(umaskInput);
+    const fileMode = creation.fileMode;
+    const dirMode = creation.directoryMode;
+    const otherWrite = (fileMode & CLASS_BITS.other.write) !== 0 || (dirMode & CLASS_BITS.other.write) !== 0;
+    const otherRead = (fileMode & CLASS_BITS.other.read) !== 0 || (dirMode & CLASS_BITS.other.read) !== 0;
+    const groupWrite = (fileMode & CLASS_BITS.group.write) !== 0 || (dirMode & CLASS_BITS.group.write) !== 0;
+    const groupRead = (fileMode & CLASS_BITS.group.read) !== 0 || (dirMode & CLASS_BITS.group.read) !== 0;
+
+    if (otherWrite) {
+      return Object.freeze({
+        level: 'critical',
+        text: 'World-writable: every local user can modify newly created files and directories. Remove other-write bits from the umask.'
+      });
+    }
+    if (groupWrite && otherRead) {
+      return Object.freeze({
+        level: 'high',
+        text: 'Group-writable and world-readable: team members can edit new items and any local user can read them.'
+      });
+    }
+    if (otherRead) {
+      return Object.freeze({
+        level: 'warning',
+        text: 'World-readable: any local user can read newly created files and list newly created directories.'
+      });
+    }
+    if (groupWrite || groupRead) {
+      return Object.freeze({
+        level: 'good',
+        text: 'Team-private: group members have access but other users have none. Suitable for shared project work.'
+      });
+    }
+    return Object.freeze({
+      level: 'strict',
+      text: 'Owner-only: no group or other access on newly created items. Maximum privacy for personal files.'
+    });
+  }
+
+  const SHARE_HASH_PATTERN = /^#mode=[0-7]{4}(&umask=[0-7]{4})?$/;
+
+  function encodeShareHash(modeInput, umaskInput) {
+    const mode = parseOctalMode(modeInput, 'mode');
+    const umask = parseUmask(umaskInput);
+    return '#mode=' + formatOctal(mode) + '&umask=' + formatUmask(umask);
+  }
+
+  function decodeShareHash(hash) {
+    if (hash === undefined || hash === null) return null;
+    invariant(typeof hash === 'string', 'share hash must be a string');
+    const text = hash;
+    if (text === '' || text === '#') return null;
+    invariant(SHARE_HASH_PATTERN.test(text), 'share hash must be #mode=NNNN or #mode=NNNN&umask=NNNN using exactly four octal digits each');
+    const match = /^#mode=([0-7]{4})(?:&umask=([0-7]{4}))?$/.exec(text);
+    const mode = parseOctalMode(match[1], 'hash mode');
+    const umask = match[2] === undefined ? null : parseUmask(match[2]);
+    return { mode, umask };
+  }
+
   function actorClass(actor) {
     if (actor === 'owner') return 'user';
     if (actor === 'group_member') return 'group';
@@ -1316,6 +1406,12 @@
     symbolicAbsoluteMode,
     chmodCommands,
     umaskCreation,
+    UMASK_PRESETS,
+    umaskPresetById,
+    umaskSecurityVerdict,
+    SHARE_HASH_PATTERN,
+    encodeShareHash,
+    decodeShareHash,
     evaluateAccess,
     accessMatrix,
     analyzeSecurity,
