@@ -3,6 +3,7 @@
 
   const engine = globalThis.ChmodMapEngine;
   const aclEngine = globalThis.ChmodMapAclEngine;
+  const remediationEngine = globalThis.ChmodMapRemediationEngine;
   const STORAGE_KEY = 'chmodmap.workspace.v1';
   const UMASK_EXAMPLES = [0o011, 0o022, 0o027];
   const AUDIT_EXAMPLE = [
@@ -23,6 +24,9 @@
   }
   if (!aclEngine) {
     throw new Error('ChmodMap ACL engine did not load');
+  }
+  if (!remediationEngine) {
+    throw new Error('ChmodMap remediation engine did not load');
   }
 
   function byId(id) {
@@ -149,6 +153,18 @@
     aclSetfaclOutput: byId('aclSetfaclOutput'),
     aclCopyGetfacl: byId('aclCopyGetfacl'),
     aclCopySetfacl: byId('aclCopySetfacl'),
+    remediationPanel: byId('remediationPanel'),
+    remediationDryRunInput: byId('remediationDryRunInput'),
+    remediationBuildButton: byId('remediationBuildButton'),
+    remediationError: byId('remediationError'),
+    remediationResults: byId('remediationResults'),
+    remediationSummary: byId('remediationSummary'),
+    remediationDownloadCsvButton: byId('remediationDownloadCsvButton'),
+    remediationDiffBody: byId('remediationDiffBody'),
+    remediationScriptOutput: byId('remediationScriptOutput'),
+    remediationRollbackOutput: byId('remediationRollbackOutput'),
+    remediationCopyScriptButton: byId('remediationCopyScriptButton'),
+    remediationCopyRollbackButton: byId('remediationCopyRollbackButton'),
     toast: byId('toast'),
     statusLive: byId('statusLive')
   };
@@ -202,6 +218,12 @@
   const diffState = {
     pendingResult: null,
     undoStack: []
+  };
+
+  // Remediation script builder state: last built plan and audit reference
+  const remediationState = {
+    plan: null,
+    auditRef: null
   };
 
   const DIFF_PRESETS = [
@@ -589,19 +611,34 @@
 
   // The pasted listing stays in this tab only. It is never saved or exported.
   let auditRisks = [];
+  let lastAuditResult = null;
 
   function countLabel(count, singular, plural) {
     return count + ' ' + (count === 1 ? singular : plural);
   }
 
+  function resetRemediationPanel() {
+    remediationState.plan = null;
+    remediationState.auditRef = null;
+    elements.remediationResults.hidden = true;
+    elements.remediationDiffBody.textContent = '';
+    elements.remediationScriptOutput.textContent = '';
+    elements.remediationRollbackOutput.textContent = '';
+    elements.remediationSummary.textContent = '';
+    setError(elements.remediationError, '');
+    elements.remediationBuildButton.disabled = auditRisks.length === 0;
+  }
+
   function renderAudit() {
     const text = elements.auditInput.value;
     auditRisks = [];
+    lastAuditResult = null;
     elements.auditRiskList.innerHTML = '';
     elements.auditSkippedList.innerHTML = '';
     elements.auditSkipped.hidden = true;
     elements.auditCopyAllButton.hidden = true;
     elements.auditResults.hidden = text.trim() === '';
+    resetRemediationPanel();
     if (elements.auditResults.hidden) {
       elements.auditSummary.textContent = '';
       return;
@@ -616,6 +653,7 @@
     }
 
     auditRisks = audit.risks;
+    lastAuditResult = audit;
     if (audit.checkedCount === 0) {
       elements.auditSummary.textContent = 'No files or directories found in this text.';
     } else {
@@ -624,6 +662,7 @@
         : countLabel(audit.riskyCount, 'risky item', 'risky items') + ' out of ' + audit.checkedCount + ' checked.';
     }
     elements.auditCopyAllButton.hidden = audit.riskyCount === 0;
+    elements.remediationBuildButton.disabled = audit.riskyCount === 0;
 
     elements.auditRiskList.innerHTML = audit.risks.map(function renderRisk(risk, index) {
       const reasons = risk.findings.map(function renderReason(finding) {
@@ -644,6 +683,63 @@
     elements.auditSkippedList.innerHTML = audit.skipped.map(function renderSkipped(item) {
       return '<li>Line ' + item.line + ', ' + escapeHtml(item.reason) + '. <code>' + escapeHtml(item.text) + '</code></li>';
     }).join('');
+  }
+
+  function buildRemediation() {
+    if (!lastAuditResult || lastAuditResult.risks.length === 0) {
+      setError(elements.remediationError, 'Run a bulk audit with at least one risky item first.');
+      return;
+    }
+    const dryRun = elements.remediationDryRunInput.checked;
+    try {
+      const plan = remediationEngine.planFromAudit(lastAuditResult, { dryRun });
+      remediationState.plan = plan;
+      remediationState.auditRef = lastAuditResult;
+      renderRemediation(plan);
+      setError(elements.remediationError, '');
+      announce('Remediation scripts built for ' + countLabel(plan.changedCount, 'entry', 'entries') + '.');
+    } catch (error) {
+      setError(elements.remediationError, error.message);
+    }
+  }
+
+  function renderRemediation(plan) {
+    elements.remediationResults.hidden = false;
+    elements.remediationSummary.textContent = plan.changedCount === 0
+      ? 'All ' + countLabel(plan.totalCount, 'entry is', 'entries are') + ' already compliant.'
+      : countLabel(plan.changedCount, 'entry', 'entries') + ' to remediate out of ' + plan.totalCount + ' flagged.';
+
+    // Diff summary table built with createElement and textContent only.
+    elements.remediationDiffBody.textContent = '';
+    for (const row of plan.diffRows) {
+      const tr = document.createElement('tr');
+
+      const pathCell = document.createElement('td');
+      const pathCode = document.createElement('code');
+      pathCode.textContent = row.path;
+      pathCell.appendChild(pathCode);
+      tr.appendChild(pathCell);
+
+      const severityCell = document.createElement('td');
+      const severitySpan = document.createElement('span');
+      severitySpan.className = 'severity-token severity-' + row.severity;
+      severitySpan.textContent = row.severity;
+      severityCell.appendChild(severitySpan);
+      tr.appendChild(severityCell);
+
+      const beforeCell = document.createElement('td');
+      beforeCell.textContent = row.beforeOctal;
+      tr.appendChild(beforeCell);
+
+      const afterCell = document.createElement('td');
+      afterCell.textContent = row.afterOctal;
+      tr.appendChild(afterCell);
+
+      elements.remediationDiffBody.appendChild(tr);
+    }
+
+    elements.remediationScriptOutput.textContent = plan.remediationScript;
+    elements.remediationRollbackOutput.textContent = plan.rollbackScript;
   }
 
   function renderTheme() {
@@ -1996,6 +2092,30 @@
 
     elements.aclCopySetfacl.addEventListener('click', function onAclCopySetfacl() {
       copyText(elements.aclSetfaclOutput.textContent, 'setfacl command copied.');
+    });
+
+    elements.remediationBuildButton.addEventListener('click', function onRemediationBuild() {
+      buildRemediation();
+    });
+
+    elements.remediationDryRunInput.addEventListener('change', function onRemediationDryRunChange() {
+      if (remediationState.plan) {
+        buildRemediation();
+      }
+    });
+
+    elements.remediationCopyScriptButton.addEventListener('click', function onRemediationCopyScript() {
+      copyText(elements.remediationScriptOutput.textContent, 'Remediation script copied.');
+    });
+
+    elements.remediationCopyRollbackButton.addEventListener('click', function onRemediationCopyRollback() {
+      copyText(elements.remediationRollbackOutput.textContent, 'Rollback script copied.');
+    });
+
+    elements.remediationDownloadCsvButton.addEventListener('click', function onRemediationDownloadCsv() {
+      if (!remediationState.plan) return;
+      downloadText('chmodmap-remediation.csv', remediationState.plan.csvExport, 'text/csv;charset=utf-8');
+      showToast('Remediation CSV downloaded.');
     });
   }
 

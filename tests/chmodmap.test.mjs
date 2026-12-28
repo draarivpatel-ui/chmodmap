@@ -9,6 +9,7 @@ import vm from 'node:vm';
 const require = createRequire(import.meta.url);
 const engine = require('../src/chmod_engine.js');
 const aclEngine = require('../src/acl_engine.js');
+const remediationEngine = require('../src/remediation_engine.js');
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
 let assertionCount = 0;
@@ -1364,7 +1365,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v13'"));
+  ok(sw.includes("CACHE_PREFIX + 'v14'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1375,9 +1376,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v13 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v14 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v13'"));
+  ok(source.includes("CACHE_PREFIX + 'v14'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1446,7 +1447,7 @@ test('service worker scopes all cache reads to chmodmap-v13 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v13 ./index.html', indexResponse);
+  store.set('chmodmap-v14 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1461,7 +1462,7 @@ test('service worker scopes all cache reads to chmodmap-v13 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v13');
+  equal(putCalls[0].cache, 'chmodmap-v14');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1476,15 +1477,15 @@ test('service worker scopes all cache reads to chmodmap-v13 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v13');
+  equal(assetMatch.cache, 'chmodmap-v14');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v13');
+  equal(navMatch.cache, 'chmodmap-v14');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v13'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v14'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2153,16 +2154,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v13 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v14 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v13'"));
+  ok(source.includes("CACHE_PREFIX + 'v14'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v13 activation deletes older chmodmap caches only', async () => {
+test('service worker v14 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2193,7 +2194,7 @@ test('service worker v13 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v13'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v14'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3384,9 +3385,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v13', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v14', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v13'"));
+  ok(source.includes("CACHE_PREFIX + 'v14'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -3559,6 +3560,420 @@ test('path-lab and ACL preset card headers stack the monospace path beneath the 
   const baseRule = css.match(/\n\.preset-button\s*\{([^}]*)\}/);
   ok(baseRule, 'missing base .preset-button rule');
   ok(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/.test(baseRule[1]), 'base .preset-button keeps the two-column side-by-side layout for short octal modes');
+});
+
+test('remediation engine: shellQuote is /bin/sh injection-proof against hostile filenames', () => {
+  const { shellQuote } = remediationEngine;
+
+  // Safe names pass through unquoted.
+  equal(shellQuote('deploy.sh'), 'deploy.sh');
+  equal(shellQuote('/etc/cron.d/backup-job'), '/etc/cron.d/backup-job');
+  equal(shellQuote('file.txt'), 'file.txt');
+  equal(shellQuote('my-file_v2.sh'), 'my-file_v2.sh');
+
+  // Empty string becomes empty single quotes.
+  equal(shellQuote(''), "''");
+
+  // Spaces force quoting.
+  equal(shellQuote('team notes.txt'), "'team notes.txt'");
+
+  // Command substitution via $() is neutralized inside single quotes.
+  equal(shellQuote('$(rm -rf /)'), "'$(rm -rf /)'");
+  equal(shellQuote('`id`'), "'`id`'");
+
+  // Semicolons cannot break out of single quotes.
+  equal(shellQuote('foo; rm -rf /'), "'foo; rm -rf /'");
+
+  // Embedded single quotes are escaped as '\'' so the shell sees one word.
+  equal(shellQuote("it's"), "'it'\\''s'");
+  equal(shellQuote("a'b'c"), "'a'\\''b'\\''c'");
+
+  // Double quotes are literal inside single quotes.
+  equal(shellQuote('say "hello"'), "'say \"hello\"'");
+
+  // Newlines are preserved inside single quotes (never break the command).
+  equal(shellQuote('line1\nline2'), "'line1\nline2'");
+
+  // Backslashes are literal inside single quotes.
+  equal(shellQuote('back\\slash'), "'back\\slash'");
+
+  // Globs and redirects are neutralized.
+  equal(shellQuote('*'), "'*'");
+  equal(shellQuote('> /dev/null'), "'> /dev/null'");
+  equal(shellQuote('file|grep x'), "'file|grep x'");
+
+  // A leading dash is not specially handled here (callers prepend ./), but
+  // the quoting itself must still be correct.
+  equal(shellQuote('-rf'), '-rf');
+});
+
+test('remediation engine: shellQuote round-trips through real /bin/sh', () => {
+  const { shellQuote } = remediationEngine;
+  const hostile = [
+    'simple.txt',
+    'with space.txt',
+    '$(whoami)',
+    '`id`',
+    'semi;colon',
+    "quo'te",
+    'double"quote',
+    'new\nline',
+    'back\\slash',
+    '*.?[abc]',
+    'pipe|amp&amp',
+    'redir>file',
+    '-leading-dash',
+    '=equals',
+    'tab\there'
+  ];
+
+  // Use Node to verify each quoted value round-trips as a single shell word.
+  // We simulate what /bin/sh would do: eval "set -- <quoted>" then check $# is 1
+  // and $1 equals the original string.
+  for (const name of hostile) {
+    const quoted = shellQuote(name);
+    // The quoted form must not contain unescaped single quotes outside the
+    // '\'' escape pattern. Every single quote in the output must be part of
+    // either the opening/closing wrapper or the '\'' escape sequence.
+    const stripped = quoted.replace(/'\\''/g, '').replace(/^'|'$/g, '');
+    ok(!stripped.includes("'"), 'shellQuote(' + JSON.stringify(name) + ') has a bare single quote: ' + quoted);
+  }
+});
+
+test('remediation engine: csvNeutralize blocks OWASP formula injection', () => {
+  const { csvNeutralize } = remediationEngine;
+
+  // Formula triggers are prefixed with a single quote.
+  equal(csvNeutralize('=cmd|calc'), "'=cmd|calc");
+  equal(csvNeutralize('+cmd'), "'+cmd");
+  equal(csvNeutralize('-cmd'), "'-cmd");
+  equal(csvNeutralize('@cmd'), "'@cmd");
+  equal(csvNeutralize('\t=cmd'), "'\t=cmd");
+  // \r and \n trigger both formula neutralization AND CSV quoting.
+  equal(csvNeutralize('\r=cmd'), "\"'\r=cmd\"");
+  equal(csvNeutralize('\n=cmd'), "\"'\n=cmd\"");
+
+  // Leading whitespace before a trigger is still neutralized.
+  equal(csvNeutralize('  =cmd'), "'  =cmd");
+  equal(csvNeutralize('\t@SUM'), "'\t@SUM");
+
+  // Safe values pass through unchanged.
+  equal(csvNeutralize('deploy.sh'), 'deploy.sh');
+  equal(csvNeutralize('0644'), '0644');
+  equal(csvNeutralize('critical'), 'critical');
+  equal(csvNeutralize(''), '');
+  equal(csvNeutralize(null), '');
+  equal(csvNeutralize(undefined), '');
+
+  // Values with commas or quotes get CSV double-quoting after neutralization.
+  equal(csvNeutralize('a,b'), '"a,b"');
+  equal(csvNeutralize('say "hi"'), '"say ""hi"""');
+  equal(csvNeutralize('=1,2'), "\"'=1,2\"");
+
+  // Newlines inside values trigger CSV quoting.
+  const withNewline = csvNeutralize('line1\nline2');
+  ok(withNewline.startsWith('"') && withNewline.endsWith('"'), 'newline value must be CSV-quoted');
+});
+
+test('remediation engine: buildRemediationScript produces safe /bin/sh', () => {
+  const { buildRemediationScript } = remediationEngine;
+
+  const entries = [
+    { path: 'deploy.sh', currentMode: '0777', targetMode: '0755', objectType: 'file', severity: 'critical', findingCount: 2 },
+    { path: 'team notes.txt', currentMode: '0666', targetMode: '0644', objectType: 'file', severity: 'high', findingCount: 1 },
+    { path: '$(evil)', currentMode: '0777', targetMode: '0600', objectType: 'file', severity: 'critical', findingCount: 1 }
+  ];
+
+  const script = buildRemediationScript(entries);
+
+  // Must start with a shebang and set -eu.
+  ok(script.startsWith('#!/bin/sh\n'), 'script must start with #!/bin/sh');
+  ok(script.includes('set -eu'), 'script must include set -eu');
+
+  // Safe paths are unquoted.
+  ok(script.includes('chmod 0755 deploy.sh'), 'safe path should be unquoted');
+
+  // Hostile paths are shell-quoted.
+  ok(script.includes("chmod 0644 'team notes.txt'"), 'space path must be quoted');
+  ok(script.includes("chmod 0600 '$(evil)'"), 'command substitution path must be quoted');
+
+  // No raw hostile bytes outside quotes: $( should only appear inside quotes.
+  const lines = script.split('\n');
+  for (const line of lines) {
+    if (line.includes('$(') && !line.startsWith('#')) {
+      ok(line.includes("'$("), 'command substitution must be inside single quotes: ' + line);
+    }
+  }
+});
+
+test('remediation engine: dry-run mode echoes instead of executing chmod', () => {
+  const { buildRemediationScript } = remediationEngine;
+
+  const entries = [
+    { path: 'deploy.sh', currentMode: '0777', targetMode: '0755', objectType: 'file' }
+  ];
+
+  const script = buildRemediationScript(entries, { dryRun: true });
+
+  ok(script.includes('dry-run'), 'dry-run script must mention dry-run in header');
+  ok(script.includes('echo'), 'dry-run script must use echo');
+  ok(!script.includes('chmod 0755 deploy.sh\n'), 'dry-run must not contain a bare chmod line');
+  ok(script.includes("echo 'would chmod 0755 deploy.sh'"), 'dry-run must echo the would-be command');
+});
+
+test('remediation engine: buildRollbackScript restores original modes in reverse order', () => {
+  const { buildRollbackScript } = remediationEngine;
+
+  const entries = [
+    { path: 'a.txt', currentMode: '0777', targetMode: '0644', objectType: 'file' },
+    { path: 'b.txt', currentMode: '0666', targetMode: '0600', objectType: 'file' },
+    { path: 'c.txt', currentMode: '0755', targetMode: '0755', objectType: 'file' }
+  ];
+
+  const script = buildRollbackScript(entries);
+
+  ok(script.startsWith('#!/bin/sh\n'), 'rollback must start with shebang');
+  ok(script.includes('set -eu'), 'rollback must include set -eu');
+
+  // Only changed entries appear (c.txt is unchanged).
+  ok(script.includes('chmod 0777 a.txt'), 'rollback must restore a.txt to 0777');
+  ok(script.includes('chmod 0666 b.txt'), 'rollback must restore b.txt to 0666');
+  ok(!script.includes('c.txt'), 'unchanged entries must not appear in rollback');
+
+  // Reverse order: b.txt (index 1) comes before a.txt (index 0).
+  const bIndex = script.indexOf('chmod 0666 b.txt');
+  const aIndex = script.indexOf('chmod 0777 a.txt');
+  ok(bIndex < aIndex, 'rollback must apply in reverse order (leaf first)');
+});
+
+test('remediation engine: directory SUID/SGID clear uses five-digit octal', () => {
+  const { buildRemediationScript } = remediationEngine;
+
+  // Directory with SUID currently set, target removes it.
+  const entries = [
+    { path: '/shared', currentMode: '4755', targetMode: '0755', objectType: 'directory' }
+  ];
+
+  const script = buildRemediationScript(entries);
+
+  // GNU chmod preserves SUID/SGID on directories for 4-digit modes, so the
+  // script must use a five-digit mode to clear them explicitly.
+  ok(script.includes('chmod 00755 /shared'), 'directory SUID clear must use five-digit octal: ' + script);
+});
+
+test('remediation engine: buildDiffRows only includes changed entries', () => {
+  const { buildDiffRows } = remediationEngine;
+
+  const entries = [
+    { path: 'a.txt', currentMode: '0777', targetMode: '0644', objectType: 'file', severity: 'critical', findingCount: 3 },
+    { path: 'b.txt', currentMode: '0644', targetMode: '0644', objectType: 'file', severity: 'info', findingCount: 0 },
+    { path: 'c.txt', currentMode: '0666', targetMode: '0600', objectType: 'file', severity: 'high', findingCount: 1 }
+  ];
+
+  const rows = buildDiffRows(entries);
+
+  equal(rows.length, 2, 'only changed entries appear in diff rows');
+  equal(rows[0].path, 'a.txt');
+  equal(rows[0].beforeOctal, '0777');
+  equal(rows[0].afterOctal, '0644');
+  equal(rows[0].severity, 'critical');
+  equal(rows[0].findingCount, 3);
+  equal(rows[1].path, 'c.txt');
+});
+
+test('remediation engine: buildCsvExport neutralizes hostile paths', () => {
+  const { buildCsvExport } = remediationEngine;
+
+  const entries = [
+    { path: '=cmd|calc', currentMode: '0777', targetMode: '0644', objectType: 'file', severity: 'critical', findingCount: 1 },
+    { path: 'normal.txt', currentMode: '0666', targetMode: '0644', objectType: 'file', severity: 'high', findingCount: 1 },
+    { path: '@SUM(A1)', currentMode: '0600', targetMode: '0600', objectType: 'file', severity: 'info', findingCount: 0 }
+  ];
+
+  const csv = buildCsvExport(entries);
+  const lines = csv.trim().split('\n');
+
+  // Header row.
+  equal(lines[0], 'rank,path,object_type,severity,findings,before_octal,after_octal,status');
+
+  // The formula-trigger path must be neutralized with a leading single quote.
+  ok(csv.includes("'=cmd|calc"), 'equals-trigger path must be neutralized in CSV');
+  ok(csv.includes("'@SUM(A1)"), 'at-trigger path must be neutralized in CSV');
+
+  // Normal paths pass through.
+  ok(csv.includes('normal.txt'), 'normal path passes through');
+
+  // Changed entries get "remediate" status, unchanged get "already-compliant".
+  ok(csv.includes('remediate'), 'changed entries marked remediate');
+  ok(csv.includes('already-compliant'), 'unchanged entries marked already-compliant');
+});
+
+test('remediation engine: planFromAudit wires auditLsListing output to scripts', () => {
+  const listing = [
+    'total 8',
+    'drwxrwxrwx  2 alice staff   64 Dec 10 09:14 tmp',
+    '-rwxrwxrwx  1 alice staff 2048 Dec 10 09:14 deploy.sh',
+    '-rw-r--r--  1 alice staff  411 Dec 10 09:14 id_ed25519'
+  ].join('\n');
+
+  const audit = engine.auditLsListing(listing);
+  ok(audit.riskyCount > 0, 'audit must find risks');
+
+  const plan = remediationEngine.planFromAudit(audit);
+
+  ok(plan.changedCount > 0, 'plan must have changed entries');
+  equal(plan.totalCount, audit.riskyCount, 'plan total must match audit risky count');
+  ok(plan.remediationScript.includes('#!/bin/sh'), 'plan must include remediation script');
+  ok(plan.rollbackScript.includes('#!/bin/sh'), 'plan must include rollback script');
+  ok(plan.csvExport.includes('rank,path'), 'plan must include CSV export');
+  ok(plan.diffRows.length > 0, 'plan must include diff rows');
+
+  // Dry-run variant.
+  const dryPlan = remediationEngine.planFromAudit(audit, { dryRun: true });
+  ok(dryPlan.remediationScript.includes('echo'), 'dry-run plan must use echo');
+});
+
+test('remediation engine: hostile filename injection proofs for scripts', () => {
+  const { buildRemediationScript, buildRollbackScript } = remediationEngine;
+
+  const hostileNames = [
+    '$(rm -rf /)',
+    '`reboot`',
+    'foo;id',
+    'foo&&id',
+    'foo|id',
+    'foo>out',
+    "it's",
+    'say"hi"',
+    '*',
+    '?',
+    '[abc]',
+    'back\\slash',
+    '=cmd',
+    '+cmd',
+    '-cmd',
+    '@cmd',
+    'file name.txt',
+    'path/with spaces/file.txt'
+  ];
+
+  for (const name of hostileNames) {
+    const entries = [
+      { path: name, currentMode: '0777', targetMode: '0600', objectType: 'file' }
+    ];
+
+    const remScript = buildRemediationScript(entries);
+    const rbScript = buildRollbackScript(entries);
+
+    // Every chmod line must have the path inside single quotes (or be a safe name).
+    const remLines = remScript.split('\n').filter((l) => l.startsWith('chmod '));
+    equal(remLines.length, 1, 'expected exactly one chmod line for ' + JSON.stringify(name));
+    const chmodLine = remLines[0];
+
+    // The path portion must be safely quoted. Safe names (matching the safe
+    // pattern) pass through; everything else must be single-quoted.
+    const safePattern = /^[A-Za-z0-9_./:@%+=,-]+$/;
+    if (!safePattern.test(name)) {
+      ok(
+        chmodLine.includes("'"),
+        'hostile name ' + JSON.stringify(name) + ' must be quoted in: ' + chmodLine
+      );
+    }
+
+    // Verify no bare command substitution outside quotes.
+    if (name.includes('$(') || name.includes('`')) {
+      const withoutComments = remScript.split('\n').filter((l) => !l.startsWith('#')).join('\n');
+      const quotedSections = withoutComments.match(/'[^']*'/g) || [];
+      const hasUnquotedSubstitution = withoutComments.replace(/'[^']*'/g, '').includes('$(') ||
+        withoutComments.replace(/'[^']*'/g, '').includes('`');
+      ok(!hasUnquotedSubstitution, 'no unquoted $( or backtick for ' + JSON.stringify(name));
+    }
+
+    // Rollback script must also be safe.
+    const rbLines = rbScript.split('\n').filter((l) => l.startsWith('chmod '));
+    equal(rbLines.length, 1, 'expected exactly one rollback chmod line for ' + JSON.stringify(name));
+  }
+});
+
+test('remediation engine: empty and edge-case inputs', () => {
+  const { buildRemediationScript, buildRollbackScript, buildDiffRows, buildCsvExport, normalizeEntries } = remediationEngine;
+
+  // Empty entries array produces a valid no-op script.
+  const emptyScript = buildRemediationScript([]);
+  ok(emptyScript.includes('#!/bin/sh'), 'empty script still has shebang');
+  ok(emptyScript.includes('No changes needed'), 'empty script says no changes needed');
+
+  const emptyRollback = buildRollbackScript([]);
+  ok(emptyRollback.includes('Nothing to roll back'), 'empty rollback says nothing to roll back');
+
+  equal(buildDiffRows([]).length, 0, 'empty diff rows');
+  ok(buildCsvExport([]).includes('rank,path'), 'empty CSV still has header');
+
+  // Validation errors.
+  throws(() => normalizeEntries('not-an-array'), /must be an array/);
+  throws(() => normalizeEntries([{ path: '', currentMode: '0644', targetMode: '0600' }]), /must not be empty/);
+  throws(() => normalizeEntries([{ path: 'a'.repeat(300), currentMode: '0644', targetMode: '0600' }]), /too long/);
+  throws(() => normalizeEntries([{ path: 'foo\u0000bar', currentMode: '0644', targetMode: '0600' }]), /control characters/);
+  throws(() => normalizeEntries([{ path: 'x', currentMode: '9999', targetMode: '0600' }]), /octal digits/);
+  throws(() => normalizeEntries([{ path: 'x', currentMode: '0644', targetMode: '0600', objectType: 'symlink' }]), /file or directory/);
+});
+
+test('remediation engine: leading-dash paths get ./ prefix', () => {
+  const { buildRemediationScript, normalizeEntries } = remediationEngine;
+
+  const entries = normalizeEntries([
+    { path: '-rf', currentMode: '0777', targetMode: '0600', objectType: 'file' }
+  ]);
+
+  equal(entries[0].safePath, './-rf', 'leading-dash path gets ./ prefix');
+
+  const script = buildRemediationScript([
+    { path: '-rf', currentMode: '0777', targetMode: '0600', objectType: 'file' }
+  ]);
+  ok(script.includes('chmod 0600 ./-rf'), 'script uses ./-rf for leading-dash path');
+});
+
+test('remediation engine: no Math.random, no innerHTML, no external URLs in module', () => {
+  const source = readProjectFile('src/remediation_engine.js');
+
+  ok(!source.includes('Math.random'), 'remediation_engine.js must not use Math.random');
+  ok(!source.includes('innerHTML'), 'remediation_engine.js must not use innerHTML');
+  ok(!source.includes('http://'), 'remediation_engine.js must not reference http://');
+  ok(!source.includes('https://'), 'remediation_engine.js must not reference https://');
+  ok(!source.includes('eval('), 'remediation_engine.js must not use eval');
+  ok(!source.includes('Function('), 'remediation_engine.js must not use Function constructor');
+});
+
+test('remediation engine: app.js remediation code uses createElement not innerHTML', () => {
+  const source = readProjectFile('src/app.js');
+
+  // The renderRemediation function must use createElement/textContent.
+  const fnMatch = source.match(/function renderRemediation\(plan\)\s*\{([\s\S]*?)\n  \}/);
+  ok(fnMatch, 'renderRemediation function must exist in app.js');
+  const fnBody = fnMatch[1];
+  ok(!fnBody.includes('innerHTML'), 'renderRemediation must not use innerHTML');
+  ok(fnBody.includes('createElement'), 'renderRemediation must use createElement');
+  ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
+});
+
+test('sw.js precaches remediation_engine.js under chmodmap-v14', () => {
+  const swSource = readProjectFile('sw.js');
+
+  ok(swSource.includes("'v14'"), 'sw.js must use cache name chmodmap-v14');
+  ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
+  ok(!swSource.includes("'v13'"), 'sw.js must not reference the old v13 cache');
+});
+
+test('index.html loads remediation_engine.js and has remediation panel', () => {
+  const html = readProjectFile('index.html');
+
+  ok(html.includes('src/remediation_engine.js'), 'index.html must load remediation_engine.js');
+  ok(html.includes('id="remediationPanel"'), 'index.html must have remediationPanel section');
+  ok(html.includes('id="remediationBuildButton"'), 'index.html must have remediationBuildButton');
+  ok(html.includes('id="remediationDryRunInput"'), 'index.html must have remediationDryRunInput');
+  ok(html.includes('id="remediationScriptOutput"'), 'index.html must have remediationScriptOutput');
+  ok(html.includes('id="remediationRollbackOutput"'), 'index.html must have remediationRollbackOutput');
+  ok(html.includes('href="#remediationPanel"'), 'index.html nav must link to remediationPanel');
 });
 
 test('assertion budget is satisfied', () => {

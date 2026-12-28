@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 155 tests with 66848 assertions, all passing. `npm run check` validates syntax for all five JavaScript files.
+The suite runs 172 tests with 67035 assertions, all passing. `npm run check` validates syntax for all six JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -36,6 +36,7 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - Zero-backend shareable permission links that encode the active mode and umask into a validated `#mode=NNNN&umask=NNNN` URL hash, with graceful malformed-hash dismissal on boot.
 - Interactive Path-Traversal & Attack-Path Lab with 5 realistic Linux security presets (`~/.ssh/id_ed25519`, `/tmp/shared/job.conf`, `/var/www/app/.env`, `/etc/cron.d/backup-job`, `/srv/uploads/runner.sh`). Edit any segment's octal mode, switch the acting principal (owner/group/other), and see a pure-DOM SVG flow diagram with per-hop PASS/BLOCKED/HIJACK RISK/EXPOSED badges and exact POSIX reasons. One-click Apply Hardened Fix with Undo and copyable chmod commands. Evaluates every ancestor directory's +x traverse bit, the parent's +w with sticky-bit 01000 unlink protection, and the leaf's r/w/x plus setuid/setgid bits.
 - Interactive POSIX ACL & Effective Mask Ceiling Lab with 5 realistic sysadmin presets (Deploy Bot Shared Release Dir, Classic chmod g-w Mask-Clamp Trap, Web Root Read-Only Auditor, Sudoers Backup Lockout, CI Runner Cache Poisoning). Models standard POSIX.1e ACL entries (`user::`, named `user:<name>:`, `group::`, named `group:<name>:`, `mask::`, `other::`), computes exact effective permissions (`entry & mask` for named users, owning group, and named groups; never masking `user::` or `other::`), and demonstrates the classic Linux sysadmin trap where running `chmod g-w` silently changes `mask::` and strips write permission from named ACL users. Includes a pure-DOM `createElementNS` SVG mask-filtering diagram, live `getfacl` output preview, copyable shell-quoted `setfacl` command, and an exhaustive 8x8 effective-rights truth table verified across all 64 mask combinations.
+- Interactive Least-Privilege Remediation & Rollback Script Builder wired to the bulk `ls -l` audit. One click turns every audit finding into a complete, copy-ready `/bin/sh` remediation script with `set -eu` and an exact undo/rollback script that restores original modes in reverse order. Every path passes through `shellQuote()` so hostile filenames with spaces, `$( )`, backticks, semicolons, quotes, or globs cannot inject shell commands. A dry-run toggle echoes each command instead of executing it. Includes a before/after diff summary table, an OWASP CSV audit export that neutralizes spreadsheet formula triggers (`= + - @ \t \r \n`), and automatic five-digit octal for directory SUID/SGID clears. Rendered with `createElement`/`textContent` only.
 - Ink-friendly `@media print` styling that produces a clean one-page permission remediation sheet, including the active path audit summary.
 
 ## Security checks
@@ -77,6 +78,7 @@ AI assistance was used to draft and verify portions of this project, with the fi
 
 - `src/chmod_engine.js` contains the deterministic POSIX calculation engine.
 - `src/acl_engine.js` contains the deterministic POSIX.1e ACL calculation engine.
+- `src/remediation_engine.js` contains the deterministic remediation and rollback script builder.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v13`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v14`), with all cache reads scoped to that cache.

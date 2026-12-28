@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="src/chmod_engine.js" defer></script>
   <script src="src/acl_engine.js" defer></script>
+  <script src="src/remediation_engine.js" defer></script>
   <script src="src/app.js" defer></script>
 </head>
 <body>
@@ -33,6 +34,7 @@
       <a href="#aclLabPanel">ACL Lab</a>
       <a href="#accessPanel">Access</a>
       <a href="#auditPanel">Audit</a>
+      <a href="#remediationPanel">Remediate</a>
       <a href="#exportPanel">Export</a>
     </nav>
     <div class="header-actions">
@@ -398,6 +400,49 @@
               <summary id="auditSkippedSummary"></summary>
               <ul id="auditSkippedList"></ul>
             </details>
+          </div>
+        </section>
+
+        <section id="remediationPanel" class="panel" aria-labelledby="remediationTitle">
+          <div class="section-heading-row split-heading">
+            <h2 id="remediationTitle">Remediation script builder</h2>
+            <div class="remediation-actions">
+              <label class="inline-check"><input id="remediationDryRunInput" type="checkbox" checked><span>Dry run</span></label>
+              <button type="button" id="remediationBuildButton" class="button button-primary" disabled>Build scripts</button>
+            </div>
+          </div>
+          <p class="panel-note">Turn the bulk audit results above into a copy-ready <code>/bin/sh</code> remediation script and an exact rollback script. Every path is shell-quoted against injection, and the CSV export neutralizes spreadsheet formula triggers.</p>
+          <p id="remediationError" class="form-error" role="alert" hidden></p>
+          <div id="remediationResults" class="remediation-results" aria-live="polite" hidden>
+            <div class="remediation-summary-row">
+              <p id="remediationSummary" class="remediation-summary" role="status"></p>
+              <button type="button" id="remediationDownloadCsvButton" class="button button-secondary">Download CSV</button>
+            </div>
+            <div class="table-frame remediation-table-frame">
+              <table class="remediation-table" aria-label="Remediation diff summary">
+                <thead>
+                  <tr>
+                    <th scope="col">Path</th>
+                    <th scope="col">Severity</th>
+                    <th scope="col">Before</th>
+                    <th scope="col">After</th>
+                  </tr>
+                </thead>
+                <tbody id="remediationDiffBody"></tbody>
+              </table>
+            </div>
+            <div class="remediation-script-grid">
+              <div class="command-card remediation-script-card">
+                <span class="remediation-script-label">Remediation script</span>
+                <pre id="remediationScriptOutput" class="remediation-script-output"></pre>
+                <button type="button" id="remediationCopyScriptButton" class="button button-quiet">Copy script</button>
+              </div>
+              <div class="command-card remediation-script-card">
+                <span class="remediation-script-label">Rollback script</span>
+                <pre id="remediationRollbackOutput" class="remediation-script-output"></pre>
+                <button type="button" id="remediationCopyRollbackButton" class="button button-quiet">Copy rollback</button>
+              </div>
+            </div>
           </div>
         </section>
 
