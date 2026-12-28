@@ -1555,15 +1555,16 @@ test('print stylesheet overrides semantic color tokens with high-contrast print-
   ok(printCss.includes('--amber: #713f12'), 'print must override --amber with a dark amber');
   ok(printCss.includes('--amber-soft: #ffffff'), 'print must override --amber-soft with white');
 
-  // Verify the contrast ratios meet WCAG AA (>= 7:1 for the allow/deny pills).
+  // Verify the contrast ratios meet the achieved print floor (>= 8.67:1, the
+  // minimum across the overridden tokens, set by --warning/--amber #713f12).
   const allowContrast = contrastRatioHex('#14532d', '#ffffff');
   const denyContrast = contrastRatioHex('#7f1d1d', '#ffffff');
   const warningContrast = contrastRatioHex('#713f12', '#ffffff');
   const infoContrast = contrastRatioHex('#0c4a6e', '#ffffff');
-  ok(allowContrast >= 7, `print --allow contrast ${allowContrast.toFixed(2)}:1 must be >= 7:1`);
-  ok(denyContrast >= 7, `print --deny contrast ${denyContrast.toFixed(2)}:1 must be >= 7:1`);
-  ok(warningContrast >= 7, `print --warning contrast ${warningContrast.toFixed(2)}:1 must be >= 7:1`);
-  ok(infoContrast >= 7, `print --info contrast ${infoContrast.toFixed(2)}:1 must be >= 7:1`);
+  ok(allowContrast >= 8.67, `print --allow contrast ${allowContrast.toFixed(2)}:1 must be >= 8.67:1`);
+  ok(denyContrast >= 8.67, `print --deny contrast ${denyContrast.toFixed(2)}:1 must be >= 8.67:1`);
+  ok(warningContrast >= 8.67, `print --warning contrast ${warningContrast.toFixed(2)}:1 must be >= 8.67:1`);
+  ok(infoContrast >= 8.67, `print --info contrast ${infoContrast.toFixed(2)}:1 must be >= 8.67:1`);
 });
 
 test('bit, special, and inline-check tap targets guarantee the 44px WCAG 2.5.5 minimum at every viewport', () => {
