@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 172 tests with 67035 assertions, all passing. `npm run check` validates syntax for all six JavaScript files.
+The suite runs 176 tests with 67080 assertions, all passing. `npm run check` validates syntax for all six JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -66,6 +66,8 @@ Only regular files and directories are audited. Links, devices, pipes, sockets, 
 
 POSIX intentionally leaves a few combinations platform-dependent, especially special-bit interactions with explicit `u`, `g`, or `o` symbolic selectors. ChmodMap picks one interpretation: `s` affects SUID or SGID only when the selector contains or implies `u` or `g`, sticky `t` applies through `a`, an omitted selector, or `o`, and assignment first clears the affected class bits before applying the operation. Permission-copy letters such as `u`, `g`, and `o` in the permissions field are not supported and are rejected rather than guessed.
 
+Sticky-bit behavior on regular files follows the Linux/POSIX model, where the sticky bit is settable and clearable on non-directory files. macOS BSD `chmod` ignores sticky-bit operations on regular files entirely, so a macOS user comparing the simulator to their terminal will see divergence on `o+t` and `o-t` against plain files. On directories the behavior is identical across platforms.
+
 On directories, GNU chmod keeps existing SUID and SGID bits when given a mode such as `0755` or `u=rwx`. The simulator shows the exact mode you typed instead. The commands it generates for directories clear those bits explicitly, with a five-digit mode such as `00755` or with `u-s` and `g-s`.
 
 ## Offline and privacy posture
@@ -81,4 +83,4 @@ AI assistance was used to draft and verify portions of this project, with the fi
 - `src/remediation_engine.js` contains the deterministic remediation and rollback script builder.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v14`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v15`), with all cache reads scoped to that cache.

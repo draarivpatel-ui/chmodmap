@@ -1076,9 +1076,15 @@
     };
   }
 
+  // OWASP CSV injection neutralization: prefix a single quote when a cell
+  // begins with any character a spreadsheet program could interpret as a
+  // formula trigger. Covers equals, plus, minus, at, tab, carriage return,
+  // and line feed, with optional leading whitespace before the trigger.
+  const CSV_FORMULA_TRIGGER = /^\s*[=+\-@\t\r\n]/;
+
   function csvEscape(value) {
     let text = value === undefined || value === null ? '' : String(value);
-    if (/^\s*[=+\-@]/.test(text)) {
+    if (CSV_FORMULA_TRIGGER.test(text)) {
       text = "'" + text;
     }
     if (/[",\r\n]/.test(text)) {
@@ -1755,7 +1761,7 @@
     } else {
       canUnlink = true;
       hijackReason = parentSticky
-        ? classLabel + ' owns the leaf, so the sticky parent "' + parent.name + '" (' + formatOctal(parentMode) + ') still allows unlink'
+        ? classLabel + ' owns the directory, so the sticky parent "' + parent.name + '" (' + formatOctal(parentMode) + ') still allows unlink of any entry inside it'
         : 'parent "' + parent.name + '" (' + formatOctal(parentMode) + ') is writable by ' + classLabel + ' without the sticky bit, so the leaf can be unlinked and replaced even at leaf mode ' + formatOctal(leafMode);
     }
 

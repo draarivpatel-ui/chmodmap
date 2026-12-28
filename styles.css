@@ -2633,6 +2633,16 @@ tbody tr + tr {
     --accent: #000000;
     --accent-strong: #000000;
     --accent-ink: #ffffff;
+    --allow: #14532d;
+    --deny: #7f1d1d;
+    --danger: #7f1d1d;
+    --danger-soft: #ffffff;
+    --warning: #713f12;
+    --warning-soft: #ffffff;
+    --info: #0c4a6e;
+    --info-soft: #ffffff;
+    --amber: #713f12;
+    --amber-soft: #ffffff;
     --shadow: none;
     --shadow-small: none;
   }

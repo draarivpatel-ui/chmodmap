@@ -1142,6 +1142,41 @@ test('CSV export includes bit breakdown, actor matrix, findings, and formula-inj
   match(csv, /umask uses bitwise|bitwise-AND/);
 });
 
+test('CSV export neutralizes all seven OWASP formula triggers including tab, CR, and LF', () => {
+  equal(engine.csvEscape('\tHello'), "'\tHello");
+  equal(engine.csvEscape('\rHello'), "\"'\rHello\"");
+  equal(engine.csvEscape('\nHello'), "\"'\nHello\"");
+  equal(engine.csvEscape('=1+1'), "'=1+1");
+  equal(engine.csvEscape('+cmd'), "'+cmd");
+  equal(engine.csvEscape('-cmd'), "'-cmd");
+  equal(engine.csvEscape('@mention'), "'@mention");
+  equal(engine.csvEscape('  \t=sum(1)'), "'  \t=sum(1)");
+
+  const csv = engine.generateCsvReport({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '\t=cmd|calc',
+    umask: 0o022
+  });
+  ok(csv.includes("'\t=cmd|calc"), 'workspace CSV export must neutralize a tab-first target name');
+
+  const csvCr = engine.generateCsvReport({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '\r+evil',
+    umask: 0o022
+  });
+  ok(csvCr.includes("\"'\r+evil\""), 'workspace CSV export must neutralize a CR-first target name');
+
+  const csvLf = engine.generateCsvReport({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '\n-evil',
+    umask: 0o022
+  });
+  ok(csvLf.includes("\"'\n-evil\""), 'workspace CSV export must neutralize an LF-first target name');
+});
+
 test('Markdown brief contains exact mode, umask, access, command, and finding sections', () => {
   const markdown = engine.generateMarkdownBrief({
     mode: 0o070,
@@ -1365,7 +1400,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v14'"));
+  ok(sw.includes("CACHE_PREFIX + 'v15'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1376,9 +1411,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v14 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v15 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v14'"));
+  ok(source.includes("CACHE_PREFIX + 'v15'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1447,7 +1482,7 @@ test('service worker scopes all cache reads to chmodmap-v14 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v14 ./index.html', indexResponse);
+  store.set('chmodmap-v15 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1462,7 +1497,7 @@ test('service worker scopes all cache reads to chmodmap-v14 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v14');
+  equal(putCalls[0].cache, 'chmodmap-v15');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1477,15 +1512,15 @@ test('service worker scopes all cache reads to chmodmap-v14 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v14');
+  equal(assetMatch.cache, 'chmodmap-v15');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v14');
+  equal(navMatch.cache, 'chmodmap-v15');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v14'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v15'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -1499,6 +1534,36 @@ test('print stylesheet removes the audit and restore editing controls', () => {
   for (const selector of ['#auditInput', '.restore-box', '.control-rail', '.quick-nav', '.button']) {
     ok(hiddenSelectors.has(selector), `${selector} is not hidden in print`);
   }
+});
+
+test('print stylesheet overrides semantic color tokens with high-contrast print-safe values', () => {
+  const css = readProjectFile('styles.css');
+  const printStart = css.indexOf('@media print');
+  ok(printStart !== -1);
+  const printCss = css.slice(printStart);
+
+  // The print block must override semantic tokens so dark-theme users get
+  // ink-friendly light chips with dark text when printing.
+  ok(printCss.includes('--allow: #14532d'), 'print must override --allow with a dark green');
+  ok(printCss.includes('--deny: #7f1d1d'), 'print must override --deny with a dark red');
+  ok(printCss.includes('--danger: #7f1d1d'), 'print must override --danger with a dark red');
+  ok(printCss.includes('--danger-soft: #ffffff'), 'print must override --danger-soft with white');
+  ok(printCss.includes('--warning: #713f12'), 'print must override --warning with a dark amber');
+  ok(printCss.includes('--warning-soft: #ffffff'), 'print must override --warning-soft with white');
+  ok(printCss.includes('--info: #0c4a6e'), 'print must override --info with a dark blue');
+  ok(printCss.includes('--info-soft: #ffffff'), 'print must override --info-soft with white');
+  ok(printCss.includes('--amber: #713f12'), 'print must override --amber with a dark amber');
+  ok(printCss.includes('--amber-soft: #ffffff'), 'print must override --amber-soft with white');
+
+  // Verify the contrast ratios meet WCAG AA (>= 7:1 for the allow/deny pills).
+  const allowContrast = contrastRatioHex('#14532d', '#ffffff');
+  const denyContrast = contrastRatioHex('#7f1d1d', '#ffffff');
+  const warningContrast = contrastRatioHex('#713f12', '#ffffff');
+  const infoContrast = contrastRatioHex('#0c4a6e', '#ffffff');
+  ok(allowContrast >= 7, `print --allow contrast ${allowContrast.toFixed(2)}:1 must be >= 7:1`);
+  ok(denyContrast >= 7, `print --deny contrast ${denyContrast.toFixed(2)}:1 must be >= 7:1`);
+  ok(warningContrast >= 7, `print --warning contrast ${warningContrast.toFixed(2)}:1 must be >= 7:1`);
+  ok(infoContrast >= 7, `print --info contrast ${infoContrast.toFixed(2)}:1 must be >= 7:1`);
 });
 
 test('bit, special, and inline-check tap targets guarantee the 44px WCAG 2.5.5 minimum at every viewport', () => {
@@ -2154,16 +2219,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v14 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v15 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v14'"));
+  ok(source.includes("CACHE_PREFIX + 'v15'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v14 activation deletes older chmodmap caches only', async () => {
+test('service worker v15 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2194,7 +2259,7 @@ test('service worker v14 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v14'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v15'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -2737,10 +2802,34 @@ test('ACL engine: entry normalization validates tags, qualifiers, and perms', ()
   throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: '', perms: 8 }, 0));
   throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a:b', perms: 7 }, 0));
   throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a b', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a,b', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'user', qualifier: 'a\\b', perms: 7 }, 0));
+  throws(() => aclEngine.normalizeEntry({ tag: 'group', qualifier: 'x,y', perms: 7 }, 0));
   throws(() => aclEngine.normalizeEntry({ tag: 'mask', qualifier: 'name', perms: 7 }, 0));
   throws(() => aclEngine.normalizeEntry({ tag: 'other', qualifier: 'name', perms: 7 }, 0));
   throws(() => aclEngine.normalizeEntry(null, 0));
   throws(() => aclEngine.normalizeEntry('user::rwx', 0));
+});
+
+test('ACL engine: setfaclCommand rejects comma qualifiers that would inject extra ACL specs', () => {
+  const hostileEntries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'a,b', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  throws(() => aclEngine.setfaclCommand(hostileEntries, '/tmp/x'), /commas/);
+  throws(() => aclEngine.normalizeAcl(hostileEntries), /commas/);
+
+  const backslashEntries = [
+    { tag: 'user', qualifier: '', perms: 7 },
+    { tag: 'user', qualifier: 'a\\b', perms: 7 },
+    { tag: 'group', qualifier: '', perms: 5 },
+    { tag: 'mask', qualifier: '', perms: 7 },
+    { tag: 'other', qualifier: '', perms: 0 }
+  ];
+  throws(() => aclEngine.setfaclCommand(backslashEntries, '/tmp/x'), /backslashes/);
 });
 
 test('ACL engine: ACL structure validation enforces required base entries and mask', () => {
@@ -2943,6 +3032,43 @@ test('ACL engine: parseAclText parses getfacl-style output and rejects malformed
   throws(() => aclEngine.parseAclText('user::rwx\ninvalid'));
   throws(() => aclEngine.parseAclText(null));
   throws(() => aclEngine.parseAclText('x'.repeat(9000)));
+});
+
+test('ACL engine: parseAclText strips trailing #effective: comments from real getfacl output', () => {
+  const text = [
+    '# file: foo',
+    '# owner: root',
+    '# group: root',
+    'user::rw-',
+    'user:deploy:rwx\t\t#effective:r-x',
+    'group::r-x',
+    'group:auditors:rwx              #effective:r-x',
+    'mask::r-x',
+    'other::r--'
+  ].join('\n');
+  const entries = aclEngine.parseAclText(text);
+  equal(entries.length, 6);
+  equal(entries[0].tag, 'user');
+  equal(entries[0].qualifier, '');
+  equal(entries[0].perms, 6);
+  equal(entries[1].tag, 'user');
+  equal(entries[1].qualifier, 'deploy');
+  equal(entries[1].perms, 7);
+  equal(entries[3].tag, 'group');
+  equal(entries[3].qualifier, 'auditors');
+  equal(entries[3].perms, 7);
+  equal(entries[4].tag, 'mask');
+  equal(entries[4].perms, 5);
+
+  const roundTrip = aclEngine.formatAclLines(entries);
+  deepEqual(roundTrip, [
+    'user::rw-',
+    'user:deploy:rwx',
+    'group::r-x',
+    'group:auditors:rwx',
+    'mask::r-x',
+    'other::r--'
+  ]);
 });
 
 test('ACL engine: getfaclPreview renders header, entries, and effective-rights comments', () => {
@@ -3385,9 +3511,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v14', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v15', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v14'"));
+  ok(source.includes("CACHE_PREFIX + 'v15'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -3956,10 +4082,10 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v14', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v15', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v14'"), 'sw.js must use cache name chmodmap-v14');
+  ok(swSource.includes("'v15'"), 'sw.js must use cache name chmodmap-v15');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
   ok(!swSource.includes("'v13'"), 'sw.js must not reference the old v13 cache');
 });

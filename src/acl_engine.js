@@ -73,7 +73,7 @@
     const text = qualifier === undefined ? '' : String(qualifier);
     invariant(text.length <= MAX_ENTRY_NAME_LENGTH, 'ACL entry name is too long');
     invariant(!/[\u0000-\u001f\u007f]/.test(text), 'ACL entry name contains control characters');
-    invariant(!/[:\s]/.test(text) || text === '', 'ACL entry name must not contain colons or whitespace');
+    invariant(!/[:,\s\\]/.test(text) || text === '', 'ACL entry name must not contain colons, commas, backslashes, or whitespace');
     return text;
   }
 
@@ -186,14 +186,16 @@
   }
 
   // Parses getfacl-style output lines like "user:deploy:rwx" or "mask::r-x".
-  // Comment lines starting with # and blank lines are skipped.
+  // Comment lines starting with # and blank lines are skipped. Trailing
+  // #effective:rwx comments that getfacl appends to masked entries are
+  // stripped before the entry regex runs.
   function parseAclText(text) {
     invariant(typeof text === 'string', 'ACL text must be a string');
     invariant(text.length <= 8192, 'ACL text is too long');
     const lines = text.split(/\r?\n/);
     const entries = [];
     for (const rawLine of lines) {
-      const line = rawLine.trim();
+      const line = rawLine.replace(/\s+#effective:[rwx-]{3}\s*$/, '').trim();
       if (line === '' || line.startsWith('#')) continue;
       const match = /^(user|group|mask|other):([^:]*):([rwx-]{3})$/.exec(line);
       invariant(match !== null, 'invalid ACL line: ' + line);
