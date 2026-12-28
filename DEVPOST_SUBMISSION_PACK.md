@@ -13,7 +13,7 @@ ChmodMap is a standalone, offline-first POSIX file-permission workbench. It simu
 
 ## How it was built
 
-The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and deterministic calculation engines in plain JavaScript that run unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v15` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, accessibility contracts, multi-hop POSIX path traversal semantics, an exhaustive 8x8 POSIX.1e ACL effective-rights truth table across all 64 mask combinations, and /bin/sh injection proofs for the remediation script builder against hostile filenames.
+The project is a static site with zero dependencies and no build step: semantic HTML, hand-written CSS with light and dark themes, and deterministic calculation engines in plain JavaScript that run unchanged in the browser and in Node. A service worker caches the app shell for offline use in the versioned `chmodmap-v16` cache, with every cache read scoped to that cache. The Node test suite combines exhaustive round-trip checks across all 4096 modes with targeted tests for parsing, symbolic clauses, access rules, security findings, hardening stability, bulk ls -l auditing, exports, workspace validation, accessibility contracts, multi-hop POSIX path traversal semantics, an exhaustive 8x8 POSIX.1e ACL effective-rights truth table across all 64 mask combinations, and /bin/sh injection proofs for the remediation script builder against hostile filenames.
 
 ## Challenges
 
@@ -42,8 +42,8 @@ The project is a static site with zero dependencies and no build step: semantic 
 
 ## Verification
 
-- `npm test`: 176 tests, all passing, 67080 assertions.
+- `npm test`: 178 tests, all passing, 67102 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/acl_engine.js, src/remediation_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
-- Clean-room headless Chromium CDP verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live preset switches + Apply Hardened Fix + Undo round-trip verified, remediation script builder verified with dry-run toggle and copy buttons, active `chmodmap-v15` service worker cache confirmed with offline reload.
+- Clean-room headless Chromium CDP verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live preset switches + Apply Hardened Fix + Undo round-trip verified, remediation script builder verified with dry-run toggle and copy buttons, active `chmodmap-v16` service worker cache confirmed with offline reload.
 
 AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.

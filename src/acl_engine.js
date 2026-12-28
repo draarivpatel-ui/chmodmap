@@ -507,12 +507,19 @@
       trap = applyChmodGroup(entries, groupOp);
     }
 
+    // When a group operation is simulated, the getfacl preview must reflect the
+    // post-operation entries (with the rewritten mask::) so clamped entries show
+    // their real #effective: comments. baselineGetfacl preserves the pre-op view.
+    const baselineGetfacl = getfaclPreview(entries, targetName);
+    const previewEntries = trap ? trap.entries : entries;
+
     return Object.freeze({
       entries,
       targetName,
       effective,
       mask: mask ? Object.freeze({ perms: mask.perms, text: formatPermText(mask.perms) }) : null,
-      getfacl: getfaclPreview(entries, targetName),
+      getfacl: getfaclPreview(previewEntries, targetName),
+      baselineGetfacl,
       setfaclSet: setfaclCommand(entries, targetName),
       setfaclModify: Object.freeze(setfaclModifyCommands(entries, targetName)),
       maskRecalculation: recalculateMask(entries),

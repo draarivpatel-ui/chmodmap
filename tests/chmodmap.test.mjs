@@ -1400,7 +1400,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v15'"));
+  ok(sw.includes("CACHE_PREFIX + 'v16'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1411,9 +1411,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v15 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v16 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v15'"));
+  ok(source.includes("CACHE_PREFIX + 'v16'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1482,7 +1482,7 @@ test('service worker scopes all cache reads to chmodmap-v15 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v15 ./index.html', indexResponse);
+  store.set('chmodmap-v16 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1497,7 +1497,7 @@ test('service worker scopes all cache reads to chmodmap-v15 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v15');
+  equal(putCalls[0].cache, 'chmodmap-v16');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1512,15 +1512,15 @@ test('service worker scopes all cache reads to chmodmap-v15 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v15');
+  equal(assetMatch.cache, 'chmodmap-v16');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v15');
+  equal(navMatch.cache, 'chmodmap-v16');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v15'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v16'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2220,16 +2220,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v15 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v16 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v15'"));
+  ok(source.includes("CACHE_PREFIX + 'v16'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v15 activation deletes older chmodmap caches only', async () => {
+test('service worker v16 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2260,7 +2260,7 @@ test('service worker v15 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v15'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v16'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3380,6 +3380,64 @@ test('ACL engine: simulateAcl integrates effective rights, getfacl, setfacl, and
   ok(simString.trap !== null);
 });
 
+test('ACL engine: simulateAcl getfacl reflects post-operation entries after chmod g-w mask clamp', () => {
+  const preset = aclEngine.aclPresetById('chmod-gw-mask-clamp-trap');
+  ok(preset !== null);
+
+  // Without a group operation, getfacl shows the original entries
+  const simNoOp = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName
+  });
+  equal(simNoOp.trap, null);
+  ok(simNoOp.getfacl.includes('mask::rwx'));
+  equal(simNoOp.getfacl.includes('#effective:'), false);
+  equal(simNoOp.getfacl, simNoOp.baselineGetfacl);
+
+  // With chmod g-w, the mask clamps from rwx to r-x and getfacl must show
+  // the post-operation state with #effective:r-x on clamped named entries.
+  const simTrap = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName,
+    groupOperation: 'g-w'
+  });
+  ok(simTrap.trap !== null);
+  equal(simTrap.trap.trapSprung, true);
+  equal(simTrap.trap.afterMask.text, 'r-x');
+
+  // getfacl reflects the POST-operation entries
+  ok(simTrap.getfacl.includes('mask::r-x'), 'getfacl shows clamped mask::r-x');
+  ok(simTrap.getfacl.includes('user:deploybot:rwx #effective:r-x'), 'getfacl shows #effective:r-x on user:deploybot:rwx');
+  ok(simTrap.getfacl.includes('group:developers:rwx #effective:r-x'), 'getfacl shows #effective:r-x on group:developers:rwx');
+
+  // baselineGetfacl preserves the PRE-operation view
+  ok(simTrap.baselineGetfacl.includes('mask::rwx'), 'baselineGetfacl shows original mask::rwx');
+  equal(simTrap.baselineGetfacl.includes('#effective:'), false, 'baselineGetfacl has no #effective comments');
+  notEqual(simTrap.getfacl, simTrap.baselineGetfacl, 'getfacl differs from baselineGetfacl after trap');
+
+  // user:: and other:: are never masked, so they show no #effective comment
+  const getfaclLines = simTrap.getfacl.split('\n');
+  const userObjLine = getfaclLines.find((line) => line.startsWith('user::'));
+  ok(userObjLine !== undefined);
+  equal(userObjLine.includes('#effective:'), false, 'user:: is never masked');
+  const otherLine = getfaclLines.find((line) => line.startsWith('other::'));
+  ok(otherLine !== undefined);
+  equal(otherLine.includes('#effective:'), false, 'other:: is never masked');
+});
+
+test('ACL engine: simulateAcl getfacl post-op preview works with object groupOperation too', () => {
+  const preset = aclEngine.aclPresetById('chmod-gw-mask-clamp-trap');
+  const sim = aclEngine.simulateAcl({
+    entries: preset.entries,
+    targetName: preset.targetName,
+    groupOperation: { operator: '-', perms: 2 }
+  });
+  ok(sim.trap !== null);
+  ok(sim.getfacl.includes('mask::r-x'));
+  ok(sim.getfacl.includes('user:deploybot:rwx #effective:r-x'));
+  ok(sim.baselineGetfacl.includes('mask::rwx'));
+});
+
 test('ACL engine: exports are present and frozen', () => {
   ok(typeof aclEngine.computeEffective === 'function');
   ok(typeof aclEngine.parseAclText === 'function');
@@ -3512,9 +3570,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v15', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v16', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v15'"));
+  ok(source.includes("CACHE_PREFIX + 'v16'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -4083,12 +4141,12 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v15', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v16', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v15'"), 'sw.js must use cache name chmodmap-v15');
+  ok(swSource.includes("'v16'"), 'sw.js must use cache name chmodmap-v16');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
-  ok(!swSource.includes("'v13'"), 'sw.js must not reference the old v13 cache');
+  ok(!swSource.includes("'v15'"), 'sw.js must not reference the old v15 cache');
 });
 
 test('index.html loads remediation_engine.js and has remediation panel', () => {
