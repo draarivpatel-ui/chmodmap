@@ -557,6 +557,20 @@ input[type="radio"] {
   line-height: 1.35;
 }
 
+/* Path-Traversal and ACL preset cards carry long monospace paths that collide
+   with the bold title in narrow 3-column grids. Stack the path beneath the
+   title and let it wrap anywhere instead of sitting side-by-side. */
+.path-lab-preset-button,
+.acl-preset-button {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.path-lab-preset-button .preset-mode,
+.acl-preset-button .preset-mode {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
 .command-list {
   display: grid;
   gap: 0.6rem;

@@ -1364,7 +1364,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v12'"));
+  ok(sw.includes("CACHE_PREFIX + 'v13'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1375,9 +1375,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v13 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v12'"));
+  ok(source.includes("CACHE_PREFIX + 'v13'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1417,7 +1417,7 @@ test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch an
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve(openCache(name)); },
-      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'other-app-v1']),
+      keys: () => Promise.resolve(['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'other-app-v1']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -1443,10 +1443,10 @@ test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch an
   listeners.activate({ waitUntil: (promise) => activateWaits.push(promise) });
   equal(activateWaits.length, 1);
   await activateWaits[0];
-  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11']);
+  deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v12 ./index.html', indexResponse);
+  store.set('chmodmap-v13 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1461,7 +1461,7 @@ test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v12');
+  equal(putCalls[0].cache, 'chmodmap-v13');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1476,15 +1476,15 @@ test('service worker scopes all cache reads to chmodmap-v12 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v12');
+  equal(assetMatch.cache, 'chmodmap-v13');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v12');
+  equal(navMatch.cache, 'chmodmap-v13');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v12'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v13'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2153,16 +2153,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v12 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v13 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v12'"));
-  equal(source.includes("CACHE_PREFIX + 'v11'"), false);
+  ok(source.includes("CACHE_PREFIX + 'v13'"));
+  equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v12 activation deletes older chmodmap caches only', async () => {
+test('service worker v13 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2177,7 +2177,7 @@ test('service worker v12 activation deletes older chmodmap caches only', async (
     },
     caches: {
       open: (name) => { openedCaches.push(name); return Promise.resolve({ addAll: () => Promise.resolve(), match: () => Promise.resolve(null), put: () => Promise.resolve() }); },
-      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'other-app-v1', 'random-cache']),
+      keys: () => Promise.resolve(['chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'other-app-v1', 'random-cache']),
       delete: (key) => { deletedKeys.push(key); return Promise.resolve(true); },
       match: () => Promise.reject(new Error('origin-wide caches.match is forbidden'))
     },
@@ -2192,8 +2192,8 @@ test('service worker v12 activation deletes older chmodmap caches only', async (
   equal(activateWaits.length, 1);
   await activateWaits[0];
 
-  deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v12'));
+  deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
+  ok(openedCaches.every((name) => name === 'chmodmap-v13'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3384,9 +3384,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v12', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v13', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v12'"));
+  ok(source.includes("CACHE_PREFIX + 'v13'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -3535,6 +3535,30 @@ test('active preset mode text keeps WCAG AA contrast on the active button backgr
       ok(ratio >= 5.0, 'light active preset-mode contrast ' + ratio.toFixed(2) + ':1 is below the 5.0:1 fix target');
     }
   }
+});
+
+test('path-lab and ACL preset card headers stack the monospace path beneath the title', () => {
+  const css = readProjectFile('styles.css');
+
+  // Both lab preset button variants must collapse to a single-column grid so the
+  // long monospace path stacks beneath the bold title instead of colliding with it.
+  const stackRule = css.match(/\.path-lab-preset-button,\s*\n\.acl-preset-button\s*\{([^}]*)\}/);
+  ok(stackRule, 'missing combined .path-lab-preset-button, .acl-preset-button rule');
+  ok(/grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(stackRule[1]), 'lab preset buttons must use a single-column grid');
+  equal(/grid-template-columns:[^;]*auto/.test(stackRule[1]), false, 'lab preset buttons must not place the path in an auto column beside the title');
+
+  // The monospace path chip inside those buttons must wrap anywhere so long
+  // paths like /srv/releases/current never overflow the narrow card.
+  const wrapRule = css.match(/\.path-lab-preset-button \.preset-mode,\s*\n\.acl-preset-button \.preset-mode\s*\{([^}]*)\}/);
+  ok(wrapRule, 'missing combined .path-lab-preset-button .preset-mode, .acl-preset-button .preset-mode rule');
+  ok(/overflow-wrap:\s*anywhere/.test(wrapRule[1]), 'path chip needs overflow-wrap: anywhere');
+  ok(/word-break:\s*break-word/.test(wrapRule[1]), 'path chip needs word-break: break-word');
+
+  // Starter presets keep the side-by-side layout because their 4-digit octal
+  // modes are short enough to never collide with the title.
+  const baseRule = css.match(/\n\.preset-button\s*\{([^}]*)\}/);
+  ok(baseRule, 'missing base .preset-button rule');
+  ok(/grid-template-columns:\s*minmax\(0,\s*1fr\)\s+auto/.test(baseRule[1]), 'base .preset-button keeps the two-column side-by-side layout for short octal modes');
 });
 
 test('assertion budget is satisfied', () => {
