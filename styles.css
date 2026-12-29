@@ -1319,6 +1319,10 @@ tbody tr + tr {
   white-space: nowrap !important;
 }
 
+.print-summary-card {
+  display: none;
+}
+
 @media (max-width: 1050px) {
   .app-header {
     grid-template-columns: 1fr auto;
@@ -2942,96 +2946,117 @@ tbody tr + tr {
   }
 
   @page {
-    margin: 12mm;
+    margin: 0.4in;
   }
 
   body {
     background: #ffffff;
-    font-size: 11pt;
+    font-size: 10pt;
   }
 
-  body::before,
-  .quick-nav,
-  .header-actions,
-  .control-rail,
-  #auditInput,
-  #umaskSimInput,
-  #umaskPresetRow,
-  #diffCommandInput,
-  #diffSimulateButton,
-  #diffPresetRow,
-  .diff-actions,
-  #pathLabPresetRow,
-  .path-lab-controls,
-  .path-lab-actions,
-  .path-lab-segment-input,
-  .path-lab-commands .button,
-  #aclPresetRow,
-  .acl-lab-controls,
-  .acl-output-card .button,
-  .restore-box,
-  #attackLabPanel,
-  .button,
-  .toast,
-  .skip-link {
+  /* Hide everything on screen; only the dedicated print summary card renders. */
+  body > *:not(.print-summary-card) {
     display: none !important;
   }
 
-  .app-header,
-  .app-main {
+  .print-summary-card {
+    display: block !important;
     width: 100%;
+    max-width: 100%;
+    margin: 0;
     padding: 0;
+    background: #ffffff;
+    color: #111111;
+    font-size: 10pt;
+    line-height: 1.35;
   }
 
-  .workspace-grid,
-  .control-rail,
-  .workspace-stack,
-  .matrix-layout,
-  .export-grid,
-  .umask-sim-results {
+  .print-summary-title {
+    font-size: 16pt;
+    font-weight: 700;
+    margin: 0 0 6pt 0;
+    padding: 0 0 4pt 0;
+    border-bottom: 2px solid #000000;
+    color: #000000;
+  }
+
+  .print-summary-grid {
     display: block;
   }
 
-  .umask-sim-card {
-    margin-block-end: 4mm;
-  }
-
-  .panel,
-  .status-console {
-    break-inside: avoid;
-    border-color: #777777;
-    box-shadow: none;
-    margin-block-end: 10mm;
-  }
-
-  .table-frame,
-  .umask-diagram,
-  .path-lab-diagram,
-  .acl-diagram,
-  .acl-entries-table {
-    overflow: visible;
-  }
-
-  .access-table,
-  .bit-table,
-  .umask-diagram svg,
-  .path-lab-diagram svg,
-  .acl-diagram svg,
-  .acl-table {
-    min-width: 0;
-  }
-
-  .path-lab-segment-row {
-    border-color: #999999;
-  }
-
-  .path-lab-summary-card,
-  .acl-trap-card {
-    border-color: #777777;
+  .print-summary-block {
+    margin: 0 0 8pt 0;
+    padding: 0;
     break-inside: avoid;
   }
 
-  .access-reason {
-    max-width: none;
+  .print-summary-block h3 {
+    font-size: 11pt;
+    font-weight: 700;
+    margin: 0 0 3pt 0;
+    color: #000000;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+  }
+
+  .print-summary-block p {
+    margin: 0 0 2pt 0;
+    padding: 0;
+    color: #111111;
+  }
+
+  .print-label {
+    display: inline-block;
+    min-width: 90pt;
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .print-summary-block span,
+  .print-summary-block div {
+    color: #111111;
+  }
+
+  .print-summary-block code,
+  .print-summary-block .print-mono {
+    font-family: monospace;
+    font-size: 9pt;
+    color: #000000;
+  }
+
+  .print-disclaimer {
+    margin: 8pt 0 0 0;
+    padding: 4pt 0 0 0;
+    border-top: 1px solid #555555;
+    font-size: 9pt;
+    color: #333333;
+  }
+
+  .print-disclaimer strong {
+    color: #000000;
+  }
+
+  .print-finding-item {
+    margin: 0 0 2pt 0;
+    padding: 0;
+    color: #111111;
+  }
+
+  .print-finding-severity {
+    font-weight: 700;
+    color: #000000;
+  }
+
+  .print-acl-entry {
+    margin: 0 0 2pt 0;
+    padding: 0;
+    font-family: monospace;
+    font-size: 9pt;
+    color: #111111;
+  }
+
+  .print-acl-clamped {
+    color: #7f1d1d;
+    font-weight: 700;
   }
 }

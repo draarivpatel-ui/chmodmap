@@ -1401,7 +1401,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v17'"));
+  ok(sw.includes("CACHE_PREFIX + 'v18'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1412,9 +1412,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v17 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v18 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v17'"));
+  ok(source.includes("CACHE_PREFIX + 'v18'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1483,7 +1483,7 @@ test('service worker scopes all cache reads to chmodmap-v17 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v17 ./index.html', indexResponse);
+  store.set('chmodmap-v18 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1498,7 +1498,7 @@ test('service worker scopes all cache reads to chmodmap-v17 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v17');
+  equal(putCalls[0].cache, 'chmodmap-v18');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1513,28 +1513,38 @@ test('service worker scopes all cache reads to chmodmap-v17 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v17');
+  equal(assetMatch.cache, 'chmodmap-v18');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v17');
+  equal(navMatch.cache, 'chmodmap-v18');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v17'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v18'));
 });
 
-test('print stylesheet removes the audit and restore editing controls', () => {
+test('print stylesheet hides all interactive content and shows only the 1-page summary card', () => {
   const css = readProjectFile('styles.css');
   const printStart = css.indexOf('@media print');
   ok(printStart !== -1);
-  const hiddenSelectors = new Set();
-  for (const [, selectorList] of css.slice(printStart).matchAll(/([^{}]+)\{\s*display: none !important;\s*\}/g)) {
-    for (const selector of selectorList.split(',')) hiddenSelectors.add(selector.trim());
-  }
-  for (const selector of ['#auditInput', '.restore-box', '.control-rail', '.quick-nav', '.button']) {
-    ok(hiddenSelectors.has(selector), `${selector} is not hidden in print`);
-  }
+  const printCss = css.slice(printStart);
+
+  // The print strategy hides every direct child of body except the dedicated
+  // print summary card, guaranteeing strictly 1-page output on Letter and A4.
+  ok(printCss.includes('body > *:not(.print-summary-card)'), 'print must hide all body children except the print summary card');
+  ok(printCss.includes('display: none !important'), 'print must force-hide interactive content');
+  ok(printCss.includes('.print-summary-card'), 'print must reference the print summary card');
+  ok(printCss.includes('display: block !important'), 'print must force-show the print summary card');
+
+  // @page margin must be 0.4in for compact 1-page output.
+  ok(printCss.includes('@page'), 'print must declare @page');
+  ok(printCss.includes('margin: 0.4in'), 'print @page margin must be 0.4in');
+
+  // The print summary card must be hidden on screen.
+  const screenCss = css.slice(0, printStart);
+  ok(screenCss.includes('.print-summary-card'), 'screen CSS must reference the print summary card');
+  ok(/\.print-summary-card\s*\{\s*display:\s*none/.test(screenCss), 'print summary card must be display:none on screen');
 });
 
 test('print stylesheet overrides semantic color tokens with high-contrast print-safe values', () => {
@@ -2221,16 +2231,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v17 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v18 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v17'"));
+  ok(source.includes("CACHE_PREFIX + 'v18'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v17 activation deletes older chmodmap caches only', async () => {
+test('service worker v18 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2261,7 +2271,7 @@ test('service worker v17 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v17'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v18'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -2357,15 +2367,15 @@ test('diff simulator CSS classes exist for all rendered elements', () => {
   }
 });
 
-test('diff simulator print styles hide interactive controls', () => {
+test('diff simulator print styles hide interactive controls via the 1-page summary card approach', () => {
   const css = readProjectFile('styles.css');
   const printStart = css.indexOf('@media print');
   ok(printStart !== -1);
   const printCss = css.slice(printStart);
-  ok(printCss.includes('#diffCommandInput'));
-  ok(printCss.includes('#diffSimulateButton'));
-  ok(printCss.includes('#diffPresetRow'));
-  ok(printCss.includes('.diff-actions'));
+  // The unified print approach hides all body children except the print
+  // summary card, so diff simulator controls are hidden automatically.
+  ok(printCss.includes('body > *:not(.print-summary-card)'));
+  ok(printCss.includes('.print-summary-card'));
 });
 
 test('diff simulator mobile responsive rules exist', () => {
@@ -2730,17 +2740,13 @@ test('path traversal lab preset buttons and inputs meet 44px minimum touch targe
   ok(/\.path-lab-actions \.button\s*\{[^}]*min-height:\s*44px/.test(css), 'path-lab-actions .button needs min-height: 44px at mobile');
 });
 
-test('path traversal lab print styles hide interactive controls and show audit summary', () => {
+test('path traversal lab print styles hide interactive controls via the 1-page summary card approach', () => {
   const css = readProjectFile('styles.css');
   const printStart = css.indexOf('@media print');
   ok(printStart !== -1);
   const printCss = css.slice(printStart);
-  ok(printCss.includes('#pathLabPresetRow'));
-  ok(printCss.includes('.path-lab-controls'));
-  ok(printCss.includes('.path-lab-actions'));
-  ok(printCss.includes('.path-lab-segment-input'));
-  ok(printCss.includes('.path-lab-diagram'));
-  ok(printCss.includes('.path-lab-summary-card'));
+  ok(printCss.includes('body > *:not(.print-summary-card)'));
+  ok(printCss.includes('.print-summary-card'));
 });
 
 test('path traversal lab responsive rules exist for mobile viewports', () => {
@@ -3544,16 +3550,13 @@ test('ACL lab preset buttons meet 44px minimum touch target', () => {
   ok(/\.acl-preset-button\s*\{[^}]*min-height:\s*44px/.test(css), 'acl-preset-button needs min-height: 44px');
 });
 
-test('ACL lab print styles hide interactive controls and show summary', () => {
+test('ACL lab print styles hide interactive controls via the 1-page summary card approach', () => {
   const css = readProjectFile('styles.css');
   const printStart = css.indexOf('@media print');
   ok(printStart !== -1);
   const printCss = css.slice(printStart);
-  ok(printCss.includes('#aclPresetRow'));
-  ok(printCss.includes('.acl-lab-controls'));
-  ok(printCss.includes('.acl-output-card .button'));
-  ok(printCss.includes('.acl-diagram'));
-  ok(printCss.includes('.acl-trap-card'));
+  ok(printCss.includes('body > *:not(.print-summary-card)'));
+  ok(printCss.includes('.print-summary-card'));
 });
 
 test('ACL lab responsive rules exist for mobile viewports', () => {
@@ -3571,9 +3574,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v17', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v18', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v17'"));
+  ok(source.includes("CACHE_PREFIX + 'v18'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -4142,10 +4145,10 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v17', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v18', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v17'"), 'sw.js must use cache name chmodmap-v17');
+  ok(swSource.includes("'v18'"), 'sw.js must use cache name chmodmap-v18');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
   ok(!swSource.includes("'v15'"), 'sw.js must not reference the old v15 cache');
 });
@@ -4396,7 +4399,7 @@ test('attack lab: rendering is DOM only, offline, cached, and hidden in print', 
   match(JSON.parse(readProjectFile('package.json')).scripts.check, /node --check src\/attack_lab_engine\.js/);
 
   const css = readProjectFile('styles.css');
-  ok(css.slice(css.indexOf('@media print')).includes('#attackLabPanel'));
+  ok(css.slice(css.indexOf('@media print')).includes('body > *:not(.print-summary-card)'));
   ok(/\.attack-scenario-button\s*\{[^}]*min-height:\s*44px/.test(css));
   ok(/\.attack-actions \.button\s*\{[^}]*min-height:\s*44px/.test(css));
 });
@@ -4410,6 +4413,173 @@ test('attack lab: attaches as a browser global once the other engines are loaded
   }
   equal(sandbox.ChmodMapAttackLabEngine.SCENARIOS.length, 3);
   equal(sandbox.ChmodMapAttackLabEngine.evaluateScenario('acl-mask-surprise').hardened.passes, true);
+});
+
+test('CSV export neutralizes full-width formula triggers U+FF1D, U+FF0B, U+FF0D, U+FF20', () => {
+  // Full-width equals U+FF1D
+  equal(engine.csvEscape('＝1+1'), "'＝1+1");
+  // Full-width plus U+FF0B
+  equal(engine.csvEscape('＋cmd'), "'＋cmd");
+  // Full-width minus U+FF0D
+  equal(engine.csvEscape('－cmd'), "'－cmd");
+  // Full-width at U+FF20
+  equal(engine.csvEscape('＠mention'), "'＠mention");
+  // Leading whitespace before full-width trigger
+  equal(engine.csvEscape('  ＝sum(1)'), "'  ＝sum(1)");
+  equal(engine.csvEscape('\t＋cmd'), "'\t＋cmd");
+  // Plain numbers stay numeric (no quote prefix)
+  equal(engine.csvEscape('0755'), '0755');
+  equal(engine.csvEscape('4755'), '4755');
+  equal(engine.csvEscape('123.456'), '123.456');
+  equal(engine.csvEscape('-8.2682'), "'-8.2682");
+
+  // Full-width triggers in a real CSV report via targetName
+  const csv = engine.generateCsvReport({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '＝HYPERLINK evil',
+    umask: 0o022
+  });
+  ok(csv.includes("'＝HYPERLINK evil"), 'workspace CSV must neutralize full-width equals in target name');
+
+  const csvPlus = engine.generateCsvReport({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '＋cmd|calc',
+    umask: 0o022
+  });
+  ok(csvPlus.includes("'＋cmd|calc"), 'workspace CSV must neutralize full-width plus in target name');
+});
+
+test('remediation engine csvNeutralize blocks full-width formula triggers', () => {
+  equal(remediationEngine.csvNeutralize('＝1+1'), "'＝1+1");
+  equal(remediationEngine.csvNeutralize('＋cmd'), "'＋cmd");
+  equal(remediationEngine.csvNeutralize('－cmd'), "'－cmd");
+  equal(remediationEngine.csvNeutralize('＠mention'), "'＠mention");
+  equal(remediationEngine.csvNeutralize('  ＝sum(1)'), "'  ＝sum(1)");
+  // Plain numbers stay numeric
+  equal(remediationEngine.csvNeutralize('0755'), '0755');
+  equal(remediationEngine.csvNeutralize('123.456'), '123.456');
+  // ASCII triggers still work
+  equal(remediationEngine.csvNeutralize('=1+1'), "'=1+1");
+  equal(remediationEngine.csvNeutralize('-cmd'), "'-cmd");
+});
+
+test('Markdown brief HTML-escapes angle brackets and ampersands in code spans', () => {
+  const hostile = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: '<script>alert(1)</script>',
+    umask: 0o022
+  });
+  // Raw <script> tags must not appear; they must be entity-escaped.
+  ok(!hostile.includes('<script>'), 'Markdown must not contain raw <script> tags');
+  ok(!hostile.includes('</script>'), 'Markdown must not contain raw </script> tags');
+  ok(hostile.includes('&lt;script&gt;'), 'Markdown must HTML-escape angle brackets in code spans');
+
+  const amp = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: 'a&b<c>d',
+    umask: 0o022
+  });
+  ok(amp.includes('a&amp;b&lt;c&gt;d'), 'Markdown must escape &, <, > in target names');
+  ok(!amp.includes('a&b<c>d'), 'Markdown must not contain raw & < > sequence');
+
+  // Benign names without HTML metacharacters render byte-identical.
+  const benign = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: 'notes.txt',
+    umask: 0o022
+  });
+  match(benign, /^- Target: `notes\.txt`$/m);
+
+  // Backtick widening still works alongside HTML escaping.
+  const tickAndHtml = engine.generateMarkdownBrief({
+    mode: 0o644,
+    objectType: 'file',
+    targetName: 'ev`il`<b>',
+    umask: 0o022
+  });
+  ok(tickAndHtml.includes('&lt;b&gt;'), 'Markdown must escape HTML even when backtick fence widens');
+  ok(!tickAndHtml.includes('<b>'), 'Markdown must not contain raw <b> tag');
+});
+
+test('POSIX chmod parity: u=s, g=s, o=t assignment clears class rwx bits (verified against real chmod)', () => {
+  // Independently verified against real POSIX chmod(1):
+  //   chmod 0755 file && chmod u=s file  ->  4055 (SUID + r-x, write cleared)
+  //   chmod 0755 file && chmod g=s file  ->  2705 (SGID + r-x, write cleared)
+  //   chmod 0755 file && chmod o=t file  ->  1750 (sticky + r-x, write cleared)
+  // The '=' operator clears ALL bits for the named class, then sets only the
+  // bits named in the operation. This is correct POSIX behavior.
+
+  // u=s on 0755: clears user rwx (0700) + SUID, then sets SUID -> 4055
+  equal(engine.applySymbolicMode(0o755, 'u=s', { objectType: 'file', umask: 0 }), 0o4055);
+  // g=s on 0755: clears group rwx (0070) + SGID, then sets SGID -> 2705
+  equal(engine.applySymbolicMode(0o755, 'g=s', { objectType: 'file', umask: 0 }), 0o2705);
+  // o=t on 0755: clears other rwx (0007) + sticky, then sets sticky -> 1750
+  equal(engine.applySymbolicMode(0o755, 'o=t', { objectType: 'file', umask: 0 }), 0o1750);
+
+  // The '+' operator preserves existing bits (contrast with '='):
+  // u+s on 0755 -> 4755 (SUID added, rwx preserved)
+  equal(engine.applySymbolicMode(0o755, 'u+s', { objectType: 'file', umask: 0 }), 0o4755);
+  equal(engine.applySymbolicMode(0o755, 'g+s', { objectType: 'file', umask: 0 }), 0o2755);
+  equal(engine.applySymbolicMode(0o755, 'o+t', { objectType: 'file', umask: 0 }), 0o1755);
+
+  // u=rwx (full assignment with rwx) sets all user bits: 0755 -> 0755
+  equal(engine.applySymbolicMode(0o755, 'u=rwx', { objectType: 'file', umask: 0 }), 0o755);
+  // u= (empty assignment) clears all user bits: 0755 -> 0055
+  equal(engine.applySymbolicMode(0o755, 'u=', { objectType: 'file', umask: 0 }), 0o055);
+
+  // Comma-separated 'u=rwx,s' is rejected (real chmod: "Invalid file mode")
+  throws(() => engine.applySymbolicMode(0o755, 'u=rwx,s', { objectType: 'file', umask: 0 }));
+
+  // computeClauseDiff agrees with applySymbolicMode for u=s
+  const diff = engine.computeClauseDiff(0o755, 'u=s', { objectType: 'file', umask: 0 });
+  equal(diff.afterMode, 0o4055);
+  equal(diff.afterOctal, '4055');
+});
+
+test('print summary card exists in HTML, is hidden on screen, and is the only print-visible element', () => {
+  const html = readProjectFile('index.html');
+  const css = readProjectFile('styles.css');
+
+  // HTML structure
+  ok(html.includes('id="printSummary"'), 'index.html must contain the print summary card');
+  ok(html.includes('class="print-summary-card"'), 'print summary card must have the print-summary-card class');
+  ok(html.includes('id="printTarget"'), 'print summary must have a target field');
+  ok(html.includes('id="printOctal"'), 'print summary must have an octal field');
+  ok(html.includes('id="printSymbolic"'), 'print summary must have a symbolic field');
+  ok(html.includes('id="printLs"'), 'print summary must have an ls field');
+  ok(html.includes('id="printUmask"'), 'print summary must have a umask field');
+  ok(html.includes('id="printAclSummary"'), 'print summary must have an ACL summary field');
+  ok(html.includes('id="printFindings"'), 'print summary must have a findings field');
+  ok(html.includes('Review before running'), 'print summary must include the review disclaimer');
+
+  // The print summary card must be a direct child of body (for body > * selector)
+  const bodyIdx = html.indexOf('<body>');
+  const printIdx = html.indexOf('id="printSummary"');
+  const mainCloseIdx = html.indexOf('</main>');
+  ok(printIdx > bodyIdx, 'print summary must be inside body');
+  ok(printIdx > mainCloseIdx, 'print summary must be outside main (direct child of body)');
+
+  // Screen CSS hides the card
+  const printStart = css.indexOf('@media print');
+  const screenCss = css.slice(0, printStart);
+  ok(/\.print-summary-card\s*\{\s*display:\s*none/.test(screenCss), 'print summary card must be display:none on screen');
+
+  // Print CSS shows only the card
+  const printCss = css.slice(printStart);
+  ok(printCss.includes('body > *:not(.print-summary-card)'), 'print must hide all body children except print card');
+  ok(printCss.includes('margin: 0.4in'), 'print @page margin must be 0.4in');
+
+  // app.js populates the print summary
+  const app = readProjectFile('src/app.js');
+  ok(app.includes('renderPrintSummary'), 'app.js must define renderPrintSummary');
+  ok(app.includes('printTarget'), 'app.js must reference printTarget element');
+  ok(app.includes('printFindings'), 'app.js must reference printFindings element');
+  ok(app.includes('printAclSummary'), 'app.js must reference printAclSummary element');
 });
 
 test('assertion budget is satisfied', () => {

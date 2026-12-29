@@ -503,6 +503,37 @@
     </div>
   </main>
 
+  <section id="printSummary" class="print-summary-card" aria-label="Printable permission summary">
+    <h2 class="print-summary-title">ChmodMap Permission Summary</h2>
+    <div class="print-summary-grid">
+      <div class="print-summary-block">
+        <h3>Active mode</h3>
+        <p><span class="print-label">Target</span> <span id="printTarget">deploy.sh</span></p>
+        <p><span class="print-label">Type</span> <span id="printObjectType">file</span></p>
+        <p><span class="print-label">Octal</span> <span id="printOctal">0644</span></p>
+        <p><span class="print-label">Symbolic</span> <span id="printSymbolic">a=,u=rw,g=r,o=r</span></p>
+        <p><span class="print-label">ls field</span> <span id="printLs">-rw-r--r--</span></p>
+        <p><span class="print-label">Binary</span> <span id="printBinary">000 110 100 100</span></p>
+        <p><span class="print-label">Special bits</span> <span id="printSpecial">none</span></p>
+      </div>
+      <div class="print-summary-block">
+        <h3>umask effective mode</h3>
+        <p><span class="print-label">umask</span> <span id="printUmask">0022</span></p>
+        <p><span class="print-label">New file</span> <span id="printUmaskFile">0644</span></p>
+        <p><span class="print-label">New directory</span> <span id="printUmaskDir">0755</span></p>
+      </div>
+      <div class="print-summary-block">
+        <h3>POSIX ACL effective rights</h3>
+        <div id="printAclSummary">No extended ACL entries configured.</div>
+      </div>
+      <div class="print-summary-block">
+        <h3>Key risk findings</h3>
+        <div id="printFindings">No security findings in the built-in ruleset.</div>
+      </div>
+    </div>
+    <p class="print-disclaimer"><strong>Review before running.</strong> ChmodMap is a learning sandbox. It never touches a real file. Verify every path, mode, and command on a real system before you run it.</p>
+  </section>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <div id="statusLive" class="visually-hidden" aria-live="polite"></div>
 </body>

@@ -325,6 +325,17 @@
     return { permissionMask, specialMask };
   }
 
+  // POSIX/GNU chmod parity note (verified against real chmod(1)): when the
+  // '=' assignment operator is used with only special bits and no r/w/x
+  // permissions (e.g. 'u=s', 'g=s', 'o=t'), real chmod clears ALL permission
+  // bits for the named class before setting the special bit. For example,
+  // 'chmod 0755 file && chmod u=s file' yields mode 4055 (SUID + r-x, write
+  // cleared), 'g=s' yields 2705, and 'o=t' yields 1750. This matches the
+  // clearMaskForAssignment behavior below exactly: the assignment clears the
+  // full class bit set (rwx + special) and then sets only the bits named in
+  // the operation. Do not "fix" this to preserve rwx bits; that would diverge
+  // from POSIX. The comma-separated form 'u=rwx,s' is rejected by real chmod
+  // as an invalid file mode, so parseSymbolicMode correctly rejects it too.
   function clearMaskForAssignment(clause, operation) {
     let clearMask = 0;
     for (const className of clause.classes) {
@@ -1080,7 +1091,10 @@
   // begins with any character a spreadsheet program could interpret as a
   // formula trigger. Covers equals, plus, minus, at, tab, carriage return,
   // and line feed, with optional leading whitespace before the trigger.
-  const CSV_FORMULA_TRIGGER = /^\s*[=+\-@\t\r\n]/;
+  // Also covers the full-width equivalents U+FF0B (full-width plus), U+FF0D
+  // (full-width minus), U+FF1D (full-width equals), and U+FF20 (full-width
+  // at) so locale-configured spreadsheet programs cannot be triggered either.
+  const CSV_FORMULA_TRIGGER = /^\s*[=+\-@\t\r\n\uff0b\uff0d\uff1d\uff20]/;
 
   function csvEscape(value) {
     let text = value === undefined || value === null ? '' : String(value);
@@ -1148,11 +1162,18 @@
   }
 
   // Inline code span fence that survives hostile target names: newlines are
-  // flattened to spaces and the fence widens past any backtick run in the
-  // content, so a name can never break out of the span or inject Markdown.
-  // Names without backticks or newlines render byte-identical to raw insertion.
+  // flattened to spaces, HTML metacharacters (<, >, &) are entity-escaped so
+  // raw HTML in a name can never inject tags into Markdown renderers that
+  // allow raw HTML inside code spans, and the fence widens past any backtick
+  // run in the content, so a name can never break out of the span or inject
+  // Markdown. Names without backticks, newlines, or HTML metacharacters
+  // render byte-identical to raw insertion.
   function markdownInlineCode(text) {
-    const flattened = String(text).replace(/[\r\n]+/g, ' ');
+    const flattened = String(text)
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
     const runs = flattened.match(/`+/g);
     const longest = runs ? runs.reduce(function longestRun(max, run) {
       return Math.max(max, run.length);

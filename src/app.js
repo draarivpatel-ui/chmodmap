@@ -179,7 +179,19 @@
     attackLabFixes: byId('attackLabFixes'),
     attackLabNotes: byId('attackLabNotes'),
     toast: byId('toast'),
-    statusLive: byId('statusLive')
+    statusLive: byId('statusLive'),
+    printTarget: byId('printTarget'),
+    printObjectType: byId('printObjectType'),
+    printOctal: byId('printOctal'),
+    printSymbolic: byId('printSymbolic'),
+    printLs: byId('printLs'),
+    printBinary: byId('printBinary'),
+    printSpecial: byId('printSpecial'),
+    printUmask: byId('printUmask'),
+    printUmaskFile: byId('printUmaskFile'),
+    printUmaskDir: byId('printUmaskDir'),
+    printAclSummary: byId('printAclSummary'),
+    printFindings: byId('printFindings')
   };
 
   // Path-Traversal Lab state: active preset, per-segment modes, actor, and undo stack
@@ -765,6 +777,66 @@
     }
   }
 
+  function renderPrintSummary(simulation) {
+    elements.printTarget.textContent = state.targetName;
+    elements.printObjectType.textContent = state.objectType;
+    elements.printOctal.textContent = simulation.octal;
+    elements.printSymbolic.textContent = simulation.symbolic;
+    elements.printLs.textContent = simulation.ls;
+    elements.printBinary.textContent = engine.formatBinaryGroups(simulation.binary);
+
+    const specialParts = [];
+    if (simulation.classes.special.suid) specialParts.push('SUID');
+    if (simulation.classes.special.sgid) specialParts.push('SGID');
+    if (simulation.classes.special.sticky) specialParts.push('sticky');
+    elements.printSpecial.textContent = specialParts.length > 0 ? specialParts.join(', ') : 'none';
+
+    elements.printUmask.textContent = simulation.umask.umaskOctal;
+    elements.printUmaskFile.textContent = simulation.umask.fileModeOctal;
+    elements.printUmaskDir.textContent = simulation.umask.directoryModeOctal;
+
+    // POSIX ACL effective rights summary from the ACL lab state.
+    elements.printAclSummary.textContent = '';
+    if (aclLabState.entries && aclLabState.entries.length > 0) {
+      try {
+        const aclSimulation = aclEngine.simulateAcl({
+          entries: aclLabState.entries,
+          targetName: aclLabState.targetName,
+          groupOperation: null
+        });
+        for (const row of aclSimulation.effective) {
+          const line = document.createElement('p');
+          line.className = 'print-acl-entry';
+          const clampedNote = row.clamped ? ' (clamped from ' + row.permsText + ')' : '';
+          line.textContent = row.label + ': ' + row.effectiveText + clampedNote;
+          if (row.clamped) line.classList.add('print-acl-clamped');
+          elements.printAclSummary.appendChild(line);
+        }
+      } catch (error) {
+        elements.printAclSummary.textContent = 'ACL entries unavailable.';
+      }
+    } else {
+      elements.printAclSummary.textContent = 'No extended ACL entries configured.';
+    }
+
+    // Key risk findings.
+    elements.printFindings.textContent = '';
+    if (simulation.findings.length === 0) {
+      elements.printFindings.textContent = 'No security findings in the built-in ruleset.';
+    } else {
+      for (const finding of simulation.findings) {
+        const item = document.createElement('p');
+        item.className = 'print-finding-item';
+        const severity = document.createElement('span');
+        severity.className = 'print-finding-severity';
+        severity.textContent = finding.severity.toUpperCase() + ': ';
+        item.appendChild(severity);
+        item.appendChild(document.createTextNode(finding.title + '. ' + finding.remediation));
+        elements.printFindings.appendChild(item);
+      }
+    }
+  }
+
   function renderAll(options) {
     const settings = options || {};
     const focusSnapshot = captureFocusSnapshot();
@@ -809,6 +881,7 @@
     renderPathLab();
     renderAclLab();
     syncAttackLabStatus();
+    renderPrintSummary(simulation);
     restoreFocusSnapshot(focusSnapshot);
 
     if (settings.message) {

@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 193 tests with 68307 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
+The suite runs 198 tests with 68372 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -30,7 +30,7 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - POSIX empty-who umask filtering for symbolic clauses.
 - Creation modes `0o666 & ~umask` for files and `0o777 & ~umask` for directories.
 - Effective access for root, owner, group member, and other, including owner-class precedence and sticky-directory deletion rules.
-- CSV, Markdown, and validated JSON workspace exports.
+- CSV, Markdown, and validated JSON workspace exports. CSV exports neutralize all OWASP formula triggers including full-width equivalents (U+FF0B, U+FF0D, U+FF1D, U+FF20) alongside ASCII `= + - @ \t \r \n`, while plain numbers stay numeric. Markdown exports HTML-escape `<`, `>`, and `&` inside code spans so hostile filenames cannot inject raw HTML tags.
 - Interactive umask default-creation simulator with four presets (0022, 0027, 0077, 0002) and custom octal input, showing exact file and directory creation modes, symbolic notation, a plain-English security verdict, and a copy-ready `umask` command.
 - Interactive `chmod` clause-by-clause permission diff and access-delta simulator. Enter any symbolic clause, octal mode, or full chmod command against the current mode to see exact before-after octal, `ls -l` symbolic string, and 12-bit binary mask diff with per-bit added/removed highlighting. Shows principal access delta across owner, group, other, and root (who gained or lost read, write, execute, traverse, or delete), an immediate security impact verdict flagging newly introduced risks (world-writable targets, writable SUID/SGID binaries, dropped sticky bit on shared temp directories, newly set SUID/SGID), and one-click Apply to Workbench with Undo. Quick-preset chips cover common operations. Rendered with `createElement`/`textContent` only, strictly sanitized against hostile symbolic strings.
 - Zero-backend shareable permission links that encode the active mode and umask into a validated `#mode=NNNN&umask=NNNN` URL hash, with graceful malformed-hash dismissal on boot.
@@ -42,7 +42,7 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
   - World-Writable Webroot: a `0777` folder and umask `0000`, which creates files at `0666`. The fix is `umask 0027`, `chmod 0750` on the folder, and `chmod 0640` on the file that already exists, because umask never repairs old files.
   - POSIX ACL Mask Surprise: `chmod g-w` moves `mask::` to `r-x`, so `user:deploy:rwx` drops to `#effective:r-x` while `group::rwx` stays stored. A later `chmod g+w` hands write back to the group. The fix is one `setfacl --set` command that takes write from `group::` and keeps it for deploy.
   - The lab is a learning sandbox. It never touches a real file, and every command should be reviewed before it is run.
-- Ink-friendly `@media print` styling that produces a clean one-page permission remediation sheet, including the active path audit summary.
+- Ink-friendly `@media print` styling that produces a strict one-page US Letter and A4 permission summary sheet in both light and dark themes. A dedicated print summary card (hidden on screen) shows the active octal, symbolic, and ls mode, special bits, umask effective mode, POSIX ACL effective rights, key risk findings, and a review-before-running disclaimer. All interactive panels, drawers, and controls are hidden in print via `body > *:not(.print-summary-card) { display: none !important; }` with `@page { margin: 0.4in; }`.
 
 ## Security checks
 
@@ -89,4 +89,4 @@ AI assistance: AI coding tools wrote most of the code and tests under Aariv's di
 - `src/attack_lab_engine.js` contains the attack-path scenarios and checks, built on the three engines above.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v17`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v18`), with all cache reads scoped to that cache.

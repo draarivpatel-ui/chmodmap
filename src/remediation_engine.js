@@ -17,7 +17,10 @@
   // begins with any character a spreadsheet program could interpret as a
   // formula trigger. Covers equals, plus, minus, at, tab, carriage return,
   // and line feed, with optional leading whitespace before the trigger.
-  const CSV_FORMULA_TRIGGER = /^\s*[=+\-@\t\r\n]/;
+  // Also covers the full-width equivalents U+FF0B (full-width plus), U+FF0D
+  // (full-width minus), U+FF1D (full-width equals), and U+FF20 (full-width
+  // at) so locale-configured spreadsheet programs cannot be triggered either.
+  const CSV_FORMULA_TRIGGER = /^\s*[=+\-@\t\r\n\uff0b\uff0d\uff1d\uff20]/;
 
   function invariant(condition, message) {
     if (!condition) {

@@ -2,7 +2,7 @@
   'use strict';
 
   const CACHE_PREFIX = 'chmodmap-';
-  const CACHE_NAME = CACHE_PREFIX + 'v17';
+  const CACHE_NAME = CACHE_PREFIX + 'v18';
   const ASSETS = [
     './',
     './index.html',
