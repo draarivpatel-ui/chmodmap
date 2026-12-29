@@ -79,7 +79,7 @@ On directories, GNU chmod keeps existing SUID and SGID bits when given a mode su
 
 The app runs entirely on local files. It does not load external fonts, images, scripts, analytics, or CDN assets. When it is served over HTTP, the browser and the service worker fetch only the app's own files. Workspace autosave stays in browser `localStorage` on the same machine. Pasted `ls` output is not saved or sent anywhere.
 
-AI assistance: AI coding tools wrote most of the code and tests under Aariv's direction.
+AI assistance: AI coding tools wrote most of the code and tests under solo human direction.
 
 ## Files
 
