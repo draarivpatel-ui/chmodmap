@@ -89,4 +89,4 @@ AI assistance: AI coding tools wrote most of the code and tests under solo human
 - `src/attack_lab_engine.js` contains the attack-path scenarios and checks, built on the three engines above.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v18`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v19`), with all cache reads scoped to that cache.

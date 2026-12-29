@@ -643,6 +643,129 @@ test('share hash encode rejects invalid mode and umask input', () => {
   throws(() => engine.encodeShareHash(0o644, 0o1000));
 });
 
+test('share hash extended fields round-trip objectType, targetName, and childOwnedByActor', () => {
+  // objectType only
+  const hashType = engine.encodeShareHash(0o755, 0o022, { objectType: 'directory' });
+  equal(hashType, '#mode=0755&umask=0022&type=d');
+  const decodedType = engine.decodeShareHash(hashType);
+  equal(decodedType.mode, 0o755);
+  equal(decodedType.umask, 0o022);
+  equal(decodedType.objectType, 'directory');
+  equal(decodedType.targetName, null);
+  equal(decodedType.childOwnedByActor, null);
+
+  // file type
+  const hashFile = engine.encodeShareHash(0o644, 0o022, { objectType: 'file' });
+  equal(hashFile, '#mode=0644&umask=0022&type=f');
+  equal(engine.decodeShareHash(hashFile).objectType, 'file');
+
+  // targetName only (URL-encoded)
+  const hashTarget = engine.encodeShareHash(0o600, 0o077, { targetName: 'id_ed25519' });
+  equal(hashTarget, '#mode=0600&umask=0077&target=id_ed25519');
+  equal(engine.decodeShareHash(hashTarget).targetName, 'id_ed25519');
+
+  // targetName with spaces and special chars (URL-encoded)
+  const hashSpecial = engine.encodeShareHash(0o644, 0o022, { targetName: '/tmp/my file (copy).txt' });
+  const decodedSpecial = engine.decodeShareHash(hashSpecial);
+  equal(decodedSpecial.targetName, '/tmp/my file (copy).txt');
+
+  // childOwnedByActor
+  const hashChild = engine.encodeShareHash(0o1777, 0o022, { childOwnedByActor: true });
+  equal(hashChild, '#mode=1777&umask=0022&child=1');
+  equal(engine.decodeShareHash(hashChild).childOwnedByActor, true);
+
+  const hashNoChild = engine.encodeShareHash(0o1777, 0o022, { childOwnedByActor: false });
+  equal(hashNoChild, '#mode=1777&umask=0022&child=0');
+  equal(engine.decodeShareHash(hashNoChild).childOwnedByActor, false);
+
+  // all fields combined
+  const hashAll = engine.encodeShareHash(0o700, 0o077, {
+    objectType: 'directory',
+    targetName: '/home/user/.ssh',
+    childOwnedByActor: true
+  });
+  const decodedAll = engine.decodeShareHash(hashAll);
+  equal(decodedAll.mode, 0o700);
+  equal(decodedAll.umask, 0o077);
+  equal(decodedAll.objectType, 'directory');
+  equal(decodedAll.targetName, '/home/user/.ssh');
+  equal(decodedAll.childOwnedByActor, true);
+
+  // fields can appear in any order after mode
+  const hashReordered = '#mode=0644&target=id_rsa&type=f&umask=0022&child=0';
+  const decodedReordered = engine.decodeShareHash(hashReordered);
+  equal(decodedReordered.mode, 0o644);
+  equal(decodedReordered.umask, 0o022);
+  equal(decodedReordered.objectType, 'file');
+  equal(decodedReordered.targetName, 'id_rsa');
+  equal(decodedReordered.childOwnedByActor, false);
+
+  // backward compatibility: old two-field format still decodes with nulls for new fields
+  const legacy = engine.decodeShareHash('#mode=0644&umask=0022');
+  equal(legacy.mode, 0o644);
+  equal(legacy.umask, 0o022);
+  equal(legacy.objectType, null);
+  equal(legacy.targetName, null);
+  equal(legacy.childOwnedByActor, null);
+
+  // mode-only legacy format
+  const modeOnly = engine.decodeShareHash('#mode=0755');
+  equal(modeOnly.mode, 0o755);
+  equal(modeOnly.umask, null);
+  equal(modeOnly.objectType, null);
+  equal(modeOnly.targetName, null);
+  equal(modeOnly.childOwnedByActor, null);
+});
+
+test('share hash extended fields reject malformed and hostile input', () => {
+  const invalid = [
+    // invalid type values
+    '#mode=0644&type=x',
+    '#mode=0644&type=F',
+    '#mode=0644&type=D',
+    '#mode=0644&type=file',
+    '#mode=0644&type=',
+    // invalid child values
+    '#mode=0644&child=2',
+    '#mode=0644&child=yes',
+    '#mode=0644&child=true',
+    '#mode=0644&child=',
+    // duplicate keys
+    '#mode=0644&mode=0755',
+    '#mode=0644&umask=0022&umask=0077',
+    '#mode=0644&type=f&type=d',
+    // mode not first
+    '#umask=0022&mode=0644',
+    '#type=f&mode=0644',
+    // invalid target encoding
+    '#mode=0644&target=%ZZ',
+    '#mode=0644&target=%',
+    // target too long (240 char limit after decode)
+    '#mode=0644&target=' + 'A'.repeat(241),
+    // control characters in decoded target
+    '#mode=0644&target=' + encodeURIComponent('bad\x00name'),
+    '#mode=0644&target=' + encodeURIComponent('bad\nname'),
+    // unknown keys still rejected
+    '#mode=0644&foo=bar',
+    '#mode=0644&type=f&unknown=1',
+    // hash too long
+    '#' + 'mode=0644&' + 'x='.repeat(2000)
+  ];
+  for (const value of invalid) {
+    throws(() => engine.decodeShareHash(value), undefined, JSON.stringify(value));
+  }
+});
+
+test('share hash encode rejects invalid extended field input', () => {
+  // invalid objectType
+  throws(() => engine.encodeShareHash(0o644, 0o022, { objectType: 'symlink' }));
+  throws(() => engine.encodeShareHash(0o644, 0o022, { objectType: 42 }));
+  // targetName with control characters
+  throws(() => engine.encodeShareHash(0o644, 0o022, { targetName: 'bad\x00name' }));
+  // targetName too long
+  throws(() => engine.encodeShareHash(0o644, 0o022, { targetName: 'A'.repeat(241) }));
+});
+
 test('POSIX owner precedence denies owner even when group bits allow access', () => {
   const mode = 0o070;
   for (const action of ['read', 'write', 'execute_or_traverse']) {
@@ -1401,7 +1524,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v18'"));
+  ok(sw.includes("CACHE_PREFIX + 'v19'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1412,9 +1535,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v18 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v19 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v18'"));
+  ok(source.includes("CACHE_PREFIX + 'v19'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1483,7 +1606,7 @@ test('service worker scopes all cache reads to chmodmap-v18 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v18 ./index.html', indexResponse);
+  store.set('chmodmap-v19 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1498,7 +1621,7 @@ test('service worker scopes all cache reads to chmodmap-v18 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v18');
+  equal(putCalls[0].cache, 'chmodmap-v19');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1513,15 +1636,15 @@ test('service worker scopes all cache reads to chmodmap-v18 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v18');
+  equal(assetMatch.cache, 'chmodmap-v19');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v18');
+  equal(navMatch.cache, 'chmodmap-v19');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v18'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v19'));
 });
 
 test('print stylesheet hides all interactive content and shows only the 1-page summary card', () => {
@@ -2231,9 +2354,9 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v18 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v19 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v18'"));
+  ok(source.includes("CACHE_PREFIX + 'v19'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
@@ -2271,7 +2394,7 @@ test('service worker v18 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v18'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v19'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3574,9 +3697,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v18', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v19', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v18'"));
+  ok(source.includes("CACHE_PREFIX + 'v19'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -4145,10 +4268,10 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v18', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v19', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v18'"), 'sw.js must use cache name chmodmap-v18');
+  ok(swSource.includes("'v19'"), 'sw.js must use cache name chmodmap-v19');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
   ok(!swSource.includes("'v15'"), 'sw.js must not reference the old v15 cache');
 });

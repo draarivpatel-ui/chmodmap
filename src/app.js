@@ -322,6 +322,18 @@
       state.umask = decoded.umask;
       state.presetId = null;
     }
+    if (decoded.objectType !== null && decoded.objectType !== undefined) {
+      state.objectType = decoded.objectType;
+      state.presetId = null;
+    }
+    if (decoded.targetName !== null && decoded.targetName !== undefined) {
+      state.targetName = decoded.targetName;
+      state.presetId = null;
+    }
+    if (decoded.childOwnedByActor !== null && decoded.childOwnedByActor !== undefined) {
+      state.childOwnedByActor = decoded.childOwnedByActor;
+      state.presetId = null;
+    }
   }
 
   function announce(message) {
@@ -1965,7 +1977,11 @@
     });
 
     elements.copyShareLinkButton.addEventListener('click', function copyShareLink() {
-      const hash = engine.encodeShareHash(state.mode, state.umask);
+      const hash = engine.encodeShareHash(state.mode, state.umask, {
+        objectType: state.objectType,
+        targetName: state.targetName,
+        childOwnedByActor: state.childOwnedByActor
+      });
       const url = window.location.origin + window.location.pathname + hash;
       copyText(url, 'Shareable link copied.');
     });

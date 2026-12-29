@@ -532,12 +532,47 @@
     });
   }
 
-  const SHARE_HASH_PATTERN = /^#mode=[0-7]{4}(&umask=[0-7]{4})?$/;
+  // Share hash format: #mode=NNNN[&umask=NNNN][&type=f|d][&target=ENCODED][&child=0|1]
+  // mode is required and always first. All other fields are optional and may
+  // appear in any order after mode. The target value is URL-encoded with
+  // encodeURIComponent so hostile or spaced filenames round-trip safely.
+  const SHARE_HASH_PATTERN = /^#[a-z]+=[^&\s]*(&[a-z]+=[^&\s]*)*$/;
+  const SHARE_HASH_KNOWN_KEYS = Object.freeze(['mode', 'umask', 'type', 'target', 'child']);
+  const SHARE_HASH_KEY_PATTERN = /^[a-z]+$/;
+  const SHARE_HASH_MAX_LENGTH = 2048;
 
-  function encodeShareHash(modeInput, umaskInput) {
+  function encodeShareHash(modeInput, umaskInput, options) {
     const mode = parseOctalMode(modeInput, 'mode');
-    const umask = parseUmask(umaskInput);
-    return '#mode=' + formatOctal(mode) + '&umask=' + formatUmask(umask);
+    const settings = options || {};
+    const parts = ['mode=' + formatOctal(mode)];
+
+    if (umaskInput !== undefined && umaskInput !== null) {
+      const umask = parseUmask(umaskInput);
+      parts.push('umask=' + formatUmask(umask));
+    }
+
+    if (settings.objectType !== undefined && settings.objectType !== null) {
+      const objectType = normalizeObjectType(settings.objectType);
+      parts.push('type=' + (objectType === 'directory' ? 'd' : 'f'));
+    }
+
+    if (settings.targetName !== undefined && settings.targetName !== null && settings.targetName !== '') {
+      const rawTarget = String(settings.targetName);
+      invariant(rawTarget.length <= 240, 'target name is too long');
+      invariant(!/[\x00-\x1f\x7f]/.test(rawTarget), 'target name contains control characters');
+      const targetName = normalizeTargetName(rawTarget);
+      if (targetName !== '') {
+        parts.push('target=' + encodeURIComponent(targetName));
+      }
+    }
+
+    if (settings.childOwnedByActor !== undefined && settings.childOwnedByActor !== null) {
+      parts.push('child=' + (settings.childOwnedByActor ? '1' : '0'));
+    }
+
+    const hash = '#' + parts.join('&');
+    invariant(hash.length <= SHARE_HASH_MAX_LENGTH, 'share hash is too long');
+    return hash;
   }
 
   function decodeShareHash(hash) {
@@ -545,11 +580,63 @@
     invariant(typeof hash === 'string', 'share hash must be a string');
     const text = hash;
     if (text === '' || text === '#') return null;
-    invariant(SHARE_HASH_PATTERN.test(text), 'share hash must be #mode=NNNN or #mode=NNNN&umask=NNNN using exactly four octal digits each');
-    const match = /^#mode=([0-7]{4})(?:&umask=([0-7]{4}))?$/.exec(text);
-    const mode = parseOctalMode(match[1], 'hash mode');
-    const umask = match[2] === undefined ? null : parseUmask(match[2]);
-    return { mode, umask };
+    invariant(text.length <= SHARE_HASH_MAX_LENGTH, 'share hash is too long');
+    invariant(text.startsWith('#'), 'share hash must start with #');
+    invariant(!/[\s\x00-\x1f\x7f]/.test(text), 'share hash contains forbidden characters');
+    invariant(SHARE_HASH_PATTERN.test(text), 'share hash must use key=value pairs separated by &');
+
+    const body = text.slice(1);
+    const pairs = body.split('&');
+    invariant(pairs.length > 0 && pairs.every(function nonEmpty(pair) { return pair.length > 0; }), 'share hash contains an empty pair');
+
+    const params = {};
+    for (const pair of pairs) {
+      const eqIndex = pair.indexOf('=');
+      invariant(eqIndex > 0, 'share hash pair must use key=value format');
+      const key = pair.slice(0, eqIndex);
+      const value = pair.slice(eqIndex + 1);
+      invariant(SHARE_HASH_KEY_PATTERN.test(key), 'invalid share hash key ' + key);
+      invariant(SHARE_HASH_KNOWN_KEYS.includes(key), 'unknown share hash key ' + key);
+      invariant(params[key] === undefined, 'duplicate share hash key ' + key);
+      params[key] = value;
+    }
+
+    invariant(params.mode !== undefined, 'share hash must include mode');
+    invariant(pairs[0].startsWith('mode='), 'share hash mode must be the first field');
+    invariant(/^[0-7]{4}$/.test(params.mode), 'mode must be exactly four octal digits');
+    const mode = parseOctalMode(params.mode, 'hash mode');
+
+    let umask = null;
+    if (params.umask !== undefined) {
+      invariant(/^[0-7]{4}$/.test(params.umask), 'umask must be exactly four octal digits');
+      umask = parseUmask(params.umask);
+    }
+
+    let objectType = null;
+    if (params.type !== undefined) {
+      invariant(params.type === 'f' || params.type === 'd', 'type must be f or d');
+      objectType = params.type === 'd' ? 'directory' : 'file';
+    }
+
+    let targetName = null;
+    if (params.target !== undefined) {
+      invariant(params.target.length <= 1000, 'target value is too long');
+      try {
+        targetName = decodeURIComponent(params.target);
+      } catch (error) {
+        throw new TypeError('target is not valid URL encoding');
+      }
+      invariant(targetName.length <= 240, 'target name is too long');
+      invariant(!/[\x00-\x1f\x7f]/.test(targetName), 'target name contains control characters');
+    }
+
+    let childOwnedByActor = null;
+    if (params.child !== undefined) {
+      invariant(params.child === '0' || params.child === '1', 'child must be 0 or 1');
+      childOwnedByActor = params.child === '1';
+    }
+
+    return { mode, umask, objectType, targetName, childOwnedByActor };
   }
 
   function actorClass(actor) {
