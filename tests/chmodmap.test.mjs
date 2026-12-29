@@ -10,6 +10,7 @@ const require = createRequire(import.meta.url);
 const engine = require('../src/chmod_engine.js');
 const aclEngine = require('../src/acl_engine.js');
 const remediationEngine = require('../src/remediation_engine.js');
+const attackLab = require('../src/attack_lab_engine.js');
 const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 
 let assertionCount = 0;
@@ -1400,7 +1401,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v16'"));
+  ok(sw.includes("CACHE_PREFIX + 'v17'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1411,9 +1412,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v16 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v17 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v16'"));
+  ok(source.includes("CACHE_PREFIX + 'v17'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1482,7 +1483,7 @@ test('service worker scopes all cache reads to chmodmap-v16 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v16 ./index.html', indexResponse);
+  store.set('chmodmap-v17 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1497,7 +1498,7 @@ test('service worker scopes all cache reads to chmodmap-v16 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v16');
+  equal(putCalls[0].cache, 'chmodmap-v17');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1512,15 +1513,15 @@ test('service worker scopes all cache reads to chmodmap-v16 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v16');
+  equal(assetMatch.cache, 'chmodmap-v17');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v16');
+  equal(navMatch.cache, 'chmodmap-v17');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v16'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v17'));
 });
 
 test('print stylesheet removes the audit and restore editing controls', () => {
@@ -2220,16 +2221,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v16 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v17 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v16'"));
+  ok(source.includes("CACHE_PREFIX + 'v17'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v16 activation deletes older chmodmap caches only', async () => {
+test('service worker v17 activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2260,7 +2261,7 @@ test('service worker v16 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v16'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v17'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3570,9 +3571,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v16', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v17', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v16'"));
+  ok(source.includes("CACHE_PREFIX + 'v17'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -4141,10 +4142,10 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v16', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v17', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v16'"), 'sw.js must use cache name chmodmap-v16');
+  ok(swSource.includes("'v17'"), 'sw.js must use cache name chmodmap-v17');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
   ok(!swSource.includes("'v15'"), 'sw.js must not reference the old v15 cache');
 });
@@ -4159,6 +4160,256 @@ test('index.html loads remediation_engine.js and has remediation panel', () => {
   ok(html.includes('id="remediationScriptOutput"'), 'index.html must have remediationScriptOutput');
   ok(html.includes('id="remediationRollbackOutput"'), 'index.html must have remediationRollbackOutput');
   ok(html.includes('href="#remediationPanel"'), 'index.html nav must link to remediationPanel');
+});
+
+function attackCheckMap(checks) {
+  return Object.fromEntries(checks.map((check) => [check.id, check.passed]));
+}
+
+test('attack lab: three scenarios each fail while vulnerable and pass once hardened', () => {
+  deepEqual(attackLab.SCENARIOS.map((scenario) => scenario.id), ['suid-backup-script', 'world-writable-webroot', 'acl-mask-surprise']);
+  deepEqual([...attackLab.PHASES], ['vulnerable', 'hardened']);
+  for (const scenario of attackLab.SCENARIOS) {
+    const evaluation = attackLab.evaluateScenario(scenario.id);
+    equal(evaluation.scenario, scenario);
+    equal(evaluation.vulnerable.passes, false, `${scenario.id} vulnerable state must fail`);
+    equal(evaluation.hardened.passes, true, `${scenario.id} hardened state must pass`);
+    ok(evaluation.vulnerable.checks.some((check) => !check.passed));
+    ok(evaluation.hardened.checks.every((check) => check.passed));
+    deepEqual(evaluation.vulnerable.checks.map((check) => check.id), evaluation.hardened.checks.map((check) => check.id));
+    equal(scenario.attackSteps.length, 3);
+    ok(scenario.notes.length >= 3);
+    ok(evaluation.fixes.length >= 1);
+    ok(Object.isFrozen(evaluation));
+    ok(Object.isFrozen(scenario));
+  }
+  equal(attackLab.scenarioById('missing'), null);
+  throws(() => attackLab.evaluateScenario('missing'), /unknown attack lab scenario/);
+  throws(() => attackLab.evaluatePhase('suid-backup-script', 'other'), /phase must be/);
+});
+
+test('attack lab: SUID scenario is a parent folder hijack that 0750 closes', () => {
+  const { scenario, vulnerable, hardened, objects } = attackLab.evaluateScenario('suid-backup-script');
+  deepEqual(objects.map((row) => [row.path, row.beforeOctal, row.afterOctal]), [
+    ['/opt/backup', '0777', '0750'],
+    ['/opt/backup/backup.sh', '4755', '0750']
+  ]);
+  equal(objects[1].beforeLs, '-rwsr-xr-x');
+  equal(objects[1].afterLs, '-rwxr-x---');
+  deepEqual([...objects[1].clearedKeys], ['suid', 'or', 'ox']);
+  deepEqual(vulnerable.workbench, { mode: 0o4755, objectType: 'file', umask: 0o022, targetName: '/opt/backup/backup.sh' });
+  deepEqual(hardened.workbench, { mode: 0o750, objectType: 'file', umask: 0o022, targetName: '/opt/backup/backup.sh' });
+  deepEqual(attackCheckMap(vulnerable.checks), { 'no-replace': false, 'no-edit': true, 'no-special-bits': false, 'other-blocked': false });
+
+  const before = engine.evaluatePathTraversal(scenario.vulnerable.segments, 'other');
+  equal(before.overall, 'hijack-risk');
+  equal(before.hijack.canUnlink, true);
+  equal(before.leaf.write, false);
+  equal(vulnerable.verdict.label, 'HIJACK RISK');
+  equal(vulnerable.reason, before.summary);
+
+  const after = engine.evaluatePathTraversal(scenario.hardened.segments, 'other');
+  equal(after.overall, 'blocked');
+  equal(after.hops[after.blockedHopIndex].name, 'backup');
+  equal(hardened.verdict.label, 'BLOCKED');
+  const groupAfter = engine.evaluatePathTraversal(scenario.hardened.segments, 'group');
+  equal(groupAfter.hijack.canUnlink, false);
+  equal(groupAfter.leaf.write, false);
+  equal(groupAfter.escalationFlags.length, 0);
+});
+
+test('attack lab: half fixes do not pass the SUID scenario', () => {
+  const { segments } = attackLab.scenarioById('suid-backup-script').vulnerable;
+  const change = (name, mode) => segments.map((segment) => segment.name === name ? { ...segment, mode } : segment);
+  const fileOnly = attackCheckMap(attackLab.pathChecks(change('backup.sh', 0o750)));
+  equal(fileOnly['no-special-bits'], true);
+  equal(fileOnly['no-replace'], false, 'a 0750 script in a 0777 folder can still be replaced');
+  const folderOnly = attackCheckMap(attackLab.pathChecks(change('backup', 0o750)));
+  equal(folderOnly['no-replace'], true);
+  equal(folderOnly['no-special-bits'], false, 'the SUID bit must be dropped as well');
+  const groupWritable = attackCheckMap(attackLab.pathChecks(change('backup', 0o770)));
+  equal(groupWritable['no-replace'], false, 'a group writable folder still lets the group replace the script');
+});
+
+test('attack lab: SUID notes stay accurate about Linux scripts and quiet findings', () => {
+  const scenario = attackLab.scenarioById('suid-backup-script');
+  ok(scenario.notes.some((note) => note.includes('Linux ignores SUID on scripts')));
+  equal(engine.analyzeSecurity(0o4755, { objectType: 'file', targetName: '/opt/backup/backup.sh' }).length, 0);
+  ok(scenario.notes.some((note) => note.includes('Security findings panel stays quiet')));
+});
+
+test('attack lab: SUID remediation script uses set -eu and closes the folder first', () => {
+  const [fix] = attackLab.hardeningFixes('suid-backup-script');
+  const lines = fix.text.split('\n');
+  equal(lines[0], '#!/bin/sh');
+  ok(lines.includes('set -eu'));
+  ok(lines.includes('# Review every line before running.'));
+  deepEqual(lines.filter((line) => line.startsWith('chmod ')), ['chmod 0750 /opt/backup', 'chmod 0750 /opt/backup/backup.sh']);
+});
+
+test('attack lab: webroot scenario modes come from the umask engine', () => {
+  const { vulnerable, hardened, objects, fixes } = attackLab.evaluateScenario('world-writable-webroot');
+  equal(vulnerable.creation.umaskOctal, '0000');
+  equal(vulnerable.creation.fileModeOctal, '0666');
+  equal(vulnerable.creation.directoryModeOctal, '0777');
+  equal(hardened.creation.umaskOctal, '0027');
+  equal(hardened.creation.fileModeOctal, '0640');
+  equal(hardened.creation.directoryModeOctal, '0750');
+  deepEqual(objects.map((row) => [row.path, row.beforeOctal, row.afterOctal]), [
+    ['/var/www/shared', '0777', '0750'],
+    ['/var/www/shared/config.php', '0666', '0640']
+  ]);
+  deepEqual(vulnerable.workbench, { mode: 0o777, objectType: 'directory', umask: 0, targetName: '/var/www/shared' });
+  deepEqual(hardened.workbench, { mode: 0o750, objectType: 'directory', umask: 0o027, targetName: '/var/www/shared' });
+  ok(vulnerable.checks.every((check) => !check.passed));
+  equal(engine.umaskSecurityVerdict(vulnerable.workbench.umask).level, 'critical');
+  equal(engine.umaskSecurityVerdict(hardened.workbench.umask).level, 'good');
+  ok(engine.analyzeSecurity(0o777, vulnerable.workbench).some((finding) => finding.id === 'mode-0777'));
+  equal(engine.analyzeSecurity(0o750, hardened.workbench).length, 0);
+  equal(fixes[0].text, 'umask 0027');
+  deepEqual(fixes[1].text.split('\n').filter((line) => line.startsWith('chmod ')), ['chmod 0750 /var/www/shared', 'chmod 0640 /var/www/shared/config.php']);
+});
+
+test('attack lab: a new umask alone does not repair the existing webroot', () => {
+  const { vulnerable } = attackLab.scenarioById('world-writable-webroot');
+  const checks = attackCheckMap(attackLab.umaskChecks(vulnerable.segments, 0o027));
+  deepEqual(checks, { 'no-replace': false, 'no-edit': false, 'new-files-safe': true, 'new-directories-safe': true, 'new-items-private': true });
+  for (let umask = 0; umask <= 0o777; umask += 1) {
+    const result = attackCheckMap(attackLab.umaskChecks(vulnerable.segments, umask));
+    const creation = engine.umaskCreation(umask);
+    equal(result['new-files-safe'], (creation.fileMode & 0o022) === 0);
+    equal(result['new-items-private'], ((creation.fileMode | creation.directoryMode) & 0o007) === 0);
+  }
+});
+
+test('attack lab: ACL scenario shows the exact mask clamp from simulateAcl', () => {
+  const { scenario, vulnerable, hardened } = attackLab.evaluateScenario('acl-mask-surprise');
+  const direct = aclEngine.simulateAcl({ entries: scenario.baselineEntries, targetName: scenario.targetName, groupOperation: 'g-w' });
+  equal(vulnerable.acl.getfacl, direct.getfacl);
+  deepEqual(vulnerable.acl.getfacl.split('\n').slice(3), [
+    'user::rwx',
+    'user:deploy:rwx #effective:r-x',
+    'group::rwx #effective:r-x',
+    'mask::r-x',
+    'other::---'
+  ]);
+  ok(vulnerable.acl.baselineGetfacl.includes('mask::rwx'));
+  equal(vulnerable.acl.trap.groupEntryText, 'rwx');
+  equal(vulnerable.acl.trap.beforeMask.text, 'rwx');
+  equal(vulnerable.acl.trap.afterMask.text, 'r-x');
+  deepEqual(hardened.acl.getfacl.split('\n').slice(3), [
+    'user::rwx',
+    'user:deploy:rwx',
+    'group::r-x',
+    'mask::rwx',
+    'other::---'
+  ]);
+  equal(hardened.acl.getfacl.includes('#effective:'), false);
+  equal(hardened.acl.effective.find((row) => row.label === 'user:deploy:').effectiveText, 'rwx');
+  equal(hardened.acl.effective.find((row) => row.label === 'group::').effectiveText, 'r-x');
+  equal(vulnerable.workbench, null);
+  equal(hardened.workbench, null);
+});
+
+test('attack lab: the ACL Lab receives the stored state after chmod g-w', () => {
+  const { scenario, vulnerable, hardened } = attackLab.evaluateScenario('acl-mask-surprise');
+  const afterChmod = aclEngine.applyChmodGroup(scenario.baselineEntries, aclEngine.parseGroupOperation('g-w')).entries;
+  deepEqual(vulnerable.aclLab.entries, afterChmod);
+  equal(vulnerable.aclLab.groupOperation, '');
+  const shown = aclEngine.simulateAcl({ entries: vulnerable.aclLab.entries, targetName: vulnerable.aclLab.targetName });
+  equal(shown.mask.text, 'r-x');
+  equal(shown.effective.find((row) => row.label === 'user:deploy:').effectiveText, 'r-x');
+  equal(shown.getfacl, vulnerable.acl.getfacl);
+  ok(shown.setfaclSet.includes('mask::r-x'));
+  deepEqual(hardened.aclLab.entries, aclEngine.normalizeAcl(scenario.hardenedEntries));
+  equal(hardened.aclLab.groupOperation, '');
+});
+
+test('attack lab: chmod g+w returns group write before the ACL fix and not after', () => {
+  const { scenario, vulnerable, hardened } = attackLab.evaluateScenario('acl-mask-surprise');
+  const groupAfterRepair = (entries) => aclEngine.applyChmodGroup(entries, aclEngine.parseGroupOperation(scenario.repairOperation))
+    .effectiveAfter.find((row) => row.label === 'group::').effectiveText;
+  equal(groupAfterRepair(vulnerable.acl.entries), 'rwx');
+  equal(groupAfterRepair(hardened.acl.entries), 'r-x');
+  equal(aclEngine.recalculateMask(vulnerable.acl.entries).recalculatedText, 'rwx');
+  deepEqual(attackCheckMap(vulnerable.checks), {
+    'deploy-can-write': false, 'group-not-stored': false, 'repair-stays-safe': false, 'no-hidden-clamp': false, 'other-blocked': true
+  });
+  const naiveRepair = aclEngine.applyChmodGroup(vulnerable.acl.entries, { operator: '+', perms: 2 }).entries;
+  equal(attackCheckMap(attackLab.aclChecks(naiveRepair, 'g+w'))['group-not-stored'], false, 'raising the mask again is not a fix');
+});
+
+test('attack lab: setfacl command rebuilds the hardened ACL exactly', () => {
+  const { scenario, fixes } = attackLab.evaluateScenario('acl-mask-surprise');
+  equal(fixes.length, 1);
+  equal(fixes[0].text, 'setfacl --set=user::rwx,user:deploy:rwx,group::r-x,mask::rwx,other::--- /srv/app/releases');
+  const spec = /--set=(\S+)/.exec(fixes[0].text)[1];
+  deepEqual(aclEngine.parseAclText(spec.split(',').join('\n')), aclEngine.normalizeAcl(scenario.hardenedEntries));
+});
+
+test('attack lab: filmed presets keep their original ids and counts', () => {
+  equal(engine.STARTER_PRESETS.length, 6);
+  equal(engine.UMASK_PRESETS.length, 4);
+  equal(engine.PATH_TRAVERSAL_PRESETS.length, 5);
+  equal(aclEngine.ACL_PRESETS.length, 5);
+  for (const scenario of attackLab.SCENARIOS) {
+    equal(engine.pathTraversalPresetById(scenario.id), null);
+    equal(aclEngine.aclPresetById(scenario.id), null);
+  }
+});
+
+test('attack lab: panel sits after every filmed panel and stays out of the header nav', () => {
+  const html = readProjectFile('index.html');
+  const panelStart = html.indexOf('id="attackLabPanel"');
+  ok(panelStart !== -1);
+  for (const id of ['modePanel', 'umaskPanel', 'umaskSimulatorPanel', 'diffPanel', 'pathLabPanel', 'aclLabPanel', 'accessPanel', 'auditPanel', 'remediationPanel', 'exportPanel']) {
+    ok(html.indexOf(`id="${id}"`) < panelStart, `${id} must come before the attack lab`);
+  }
+  equal(html.includes('href="#attackLabPanel"'), false);
+  ok(html.includes('Load Vulnerable State'));
+  ok(html.includes('Apply Least-Privilege Fix'));
+  ok(html.includes('They never touch a real file.'));
+  ok(html.indexOf('src/remediation_engine.js') < html.indexOf('src/attack_lab_engine.js'));
+  ok(html.indexOf('src/attack_lab_engine.js') < html.indexOf('src/app.js'));
+  const app = readProjectFile('src/app.js');
+  for (const id of ['attackLabScenarioRow', 'attackLabDiagram', 'attackLabLoadButton', 'attackLabFixButton', 'attackLabViewLink', 'attackLabStatus', 'attackLabCheckBody', 'attackLabFixes', 'attackLabNotes']) {
+    ok(html.includes(`id="${id}"`), `${id} missing from index.html`);
+    ok(app.includes(`byId('${id}')`), `${id} not referenced in app.js`);
+  }
+});
+
+test('attack lab: rendering is DOM only, offline, cached, and hidden in print', () => {
+  const app = readProjectFile('src/app.js');
+  const start = app.indexOf('const attackLabState');
+  const end = app.indexOf('function registerServiceWorker');
+  ok(start !== -1 && end > start);
+  equal(/innerHTML|outerHTML|insertAdjacentHTML/.test(app.slice(start, end)), false);
+
+  const source = readProjectFile('src/attack_lab_engine.js');
+  equal(/https?:\/\/|Math\.random|innerHTML|eval\(/.test(source), false);
+  equal(/[\u2014\u2013]/.test(source), false);
+  equal(source.includes(['', 'Users', ''].join('/')), false);
+
+  const sw = readProjectFile('sw.js');
+  ok(sw.includes('./src/attack_lab_engine.js'));
+  equal(sw.includes("'v16'"), false);
+  match(JSON.parse(readProjectFile('package.json')).scripts.check, /node --check src\/attack_lab_engine\.js/);
+
+  const css = readProjectFile('styles.css');
+  ok(css.slice(css.indexOf('@media print')).includes('#attackLabPanel'));
+  ok(/\.attack-scenario-button\s*\{[^}]*min-height:\s*44px/.test(css));
+  ok(/\.attack-actions \.button\s*\{[^}]*min-height:\s*44px/.test(css));
+});
+
+test('attack lab: attaches as a browser global once the other engines are loaded', () => {
+  const sandbox = {};
+  vm.createContext(sandbox);
+  throws(() => vm.runInContext(readProjectFile('src/attack_lab_engine.js'), sandbox));
+  for (const name of ['chmod_engine', 'acl_engine', 'remediation_engine', 'attack_lab_engine']) {
+    vm.runInContext(readProjectFile(`src/${name}.js`), sandbox, { filename: `${name}.js` });
+  }
+  equal(sandbox.ChmodMapAttackLabEngine.SCENARIOS.length, 3);
+  equal(sandbox.ChmodMapAttackLabEngine.evaluateScenario('acl-mask-surprise').hardened.passes, true);
 });
 
 test('assertion budget is satisfied', () => {

@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 178 tests with 67102 assertions, all passing. `npm run check` validates syntax for all six JavaScript files.
+The suite runs 193 tests with 68307 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
@@ -37,6 +37,11 @@ No `npm install` step is needed because `dependencies` and `devDependencies` are
 - Interactive Path-Traversal & Attack-Path Lab with 5 realistic Linux security presets (`~/.ssh/id_ed25519`, `/tmp/shared/job.conf`, `/var/www/app/.env`, `/etc/cron.d/backup-job`, `/srv/uploads/runner.sh`). Edit any segment's octal mode, switch the acting principal (owner/group/other), and see a pure-DOM SVG flow diagram with per-hop PASS/BLOCKED/HIJACK RISK/EXPOSED badges and exact POSIX reasons. One-click Apply Hardened Fix with Undo and copyable chmod commands. Evaluates every ancestor directory's +x traverse bit, the parent's +w with sticky-bit 01000 unlink protection, and the leaf's r/w/x plus setuid/setgid bits.
 - Interactive POSIX ACL & Effective Mask Ceiling Lab with 5 realistic sysadmin presets (Deploy Bot Shared Release Dir, Classic chmod g-w Mask-Clamp Trap, Web Root Read-Only Auditor, Sudoers Backup Lockout, CI Runner Cache Poisoning). Models standard POSIX.1e ACL entries (`user::`, named `user:<name>:`, `group::`, named `group:<name>:`, `mask::`, `other::`), computes exact effective permissions (`entry & mask` for named users, owning group, and named groups; never masking `user::` or `other::`), and demonstrates the classic Linux sysadmin trap where running `chmod g-w` silently changes `mask::` and strips write permission from named ACL users. Includes a pure-DOM `createElementNS` SVG mask-filtering diagram, live `getfacl` output preview, copyable shell-quoted `setfacl` command, and an exhaustive 8x8 effective-rights truth table verified across all 64 mask combinations.
 - Interactive Least-Privilege Remediation & Rollback Script Builder wired to the bulk `ls -l` audit. One click turns every audit finding into a complete, copy-ready `/bin/sh` remediation script with `set -eu` and an exact undo/rollback script that restores original modes in reverse order. Every path passes through `shellQuote()` so hostile filenames with spaces, `$( )`, backticks, semicolons, quotes, or globs cannot inject shell commands. A dry-run toggle echoes each command instead of executing it. Includes a before/after diff summary table, an OWASP CSV audit export that neutralizes spreadsheet formula triggers (`= + - @ \t \r \n`), and automatic five-digit octal for directory SUID/SGID clears. Rendered with `createElement`/`textContent` only.
+- Permission Attack-Path & 1-Click Hardening Diff Lab, the last panel on the page, with three misconfiguration scenarios. Each one shows the current bits, the exploitation step, and the hardened bits side by side, plus least-privilege checks before and after the fix. Load Vulnerable State and Apply Least-Privilege Fix update the real workbench or the ACL Lab. Every mode, verdict, and command comes from the same engines as the rest of the app.
+  - SUID Backup Script: a `4755` root script in a `0777` folder. The way in is the folder, because any user can swap the script that root's scheduled job runs. Linux ignores SUID on `#!` scripts, and the lab says so. The fix is `0750` on both, as a `set -eu` script.
+  - World-Writable Webroot: a `0777` folder and umask `0000`, which creates files at `0666`. The fix is `umask 0027`, `chmod 0750` on the folder, and `chmod 0640` on the file that already exists, because umask never repairs old files.
+  - POSIX ACL Mask Surprise: `chmod g-w` moves `mask::` to `r-x`, so `user:deploy:rwx` drops to `#effective:r-x` while `group::rwx` stays stored. A later `chmod g+w` hands write back to the group. The fix is one `setfacl --set` command that takes write from `group::` and keeps it for deploy.
+  - The lab is a learning sandbox. It never touches a real file, and every command should be reviewed before it is run.
 - Ink-friendly `@media print` styling that produces a clean one-page permission remediation sheet, including the active path audit summary.
 
 ## Security checks
@@ -74,13 +79,14 @@ On directories, GNU chmod keeps existing SUID and SGID bits when given a mode su
 
 The app runs entirely on local files. It does not load external fonts, images, scripts, analytics, or CDN assets. When it is served over HTTP, the browser and the service worker fetch only the app's own files. Workspace autosave stays in browser `localStorage` on the same machine. Pasted `ls` output is not saved or sent anywhere.
 
-AI assistance was used to draft and verify portions of this project, with the final behavior checked by automated tests.
+AI assistance: AI coding tools wrote most of the code and tests under Aariv's direction.
 
 ## Files
 
 - `src/chmod_engine.js` contains the deterministic POSIX calculation engine.
 - `src/acl_engine.js` contains the deterministic POSIX.1e ACL calculation engine.
 - `src/remediation_engine.js` contains the deterministic remediation and rollback script builder.
+- `src/attack_lab_engine.js` contains the attack-path scenarios and checks, built on the three engines above.
 - `src/app.js` contains the interactive browser interface.
 - `tests/chmodmap.test.mjs` contains the relocation-safe Node test suite.
-- `sw.js` contains the offline service worker cache (`chmodmap-v16`), with all cache reads scoped to that cache.
+- `sw.js` contains the offline service worker cache (`chmodmap-v17`), with all cache reads scoped to that cache.

@@ -2,7 +2,7 @@
   'use strict';
 
   const CACHE_PREFIX = 'chmodmap-';
-  const CACHE_NAME = CACHE_PREFIX + 'v16';
+  const CACHE_NAME = CACHE_PREFIX + 'v17';
   const ASSETS = [
     './',
     './index.html',
@@ -10,6 +10,7 @@
     './src/chmod_engine.js',
     './src/acl_engine.js',
     './src/remediation_engine.js',
+    './src/attack_lab_engine.js',
     './src/app.js',
     './manifest.webmanifest',
     './icon.svg'

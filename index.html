@@ -12,6 +12,7 @@
   <script src="src/chmod_engine.js" defer></script>
   <script src="src/acl_engine.js" defer></script>
   <script src="src/remediation_engine.js" defer></script>
+  <script src="src/attack_lab_engine.js" defer></script>
   <script src="src/app.js" defer></script>
 </head>
 <body>
@@ -468,6 +469,35 @@
               <p id="restoreError" class="form-error" role="alert" hidden></p>
             </div>
           </div>
+        </section>
+
+        <section id="attackLabPanel" class="panel" aria-labelledby="attackLabTitle">
+          <div class="section-heading-row">
+            <h2 id="attackLabTitle">Permission Attack-Path &amp; 1-Click Hardening Diff Lab</h2>
+          </div>
+          <div id="attackLabScenarioRow" class="attack-scenario-row" role="group" aria-label="Attack-path scenarios"></div>
+          <ol id="attackLabDiagram" class="attack-diagram" aria-label="Attack path from current bits to hardened bits"></ol>
+          <div class="attack-actions">
+            <button type="button" id="attackLabLoadButton" class="button button-secondary" aria-pressed="false">Load Vulnerable State</button>
+            <button type="button" id="attackLabFixButton" class="button button-primary" aria-pressed="false">Apply Least-Privilege Fix</button>
+            <a id="attackLabViewLink" class="button button-quiet attack-view-link" href="#modePanel">See it in the workbench</a>
+          </div>
+          <p id="attackLabStatus" class="attack-status"></p>
+          <div class="table-frame">
+            <table class="attack-check-table" aria-label="Least-privilege checks before and after the fix">
+              <thead>
+                <tr>
+                  <th scope="col">Least-privilege check</th>
+                  <th scope="col">Before</th>
+                  <th scope="col">After</th>
+                </tr>
+              </thead>
+              <tbody id="attackLabCheckBody"></tbody>
+            </table>
+          </div>
+          <div id="attackLabFixes" class="attack-fixes"></div>
+          <p class="attack-notice"><strong>Learning sandbox.</strong> These buttons change only this page. They never touch a real file. Review every path and command before you run it on a real system.</p>
+          <ul id="attackLabNotes" class="attack-notes"></ul>
         </section>
       </div>
     </div>

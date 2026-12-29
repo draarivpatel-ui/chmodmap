@@ -4,6 +4,7 @@
   const engine = globalThis.ChmodMapEngine;
   const aclEngine = globalThis.ChmodMapAclEngine;
   const remediationEngine = globalThis.ChmodMapRemediationEngine;
+  const attackLabEngine = globalThis.ChmodMapAttackLabEngine;
   const STORAGE_KEY = 'chmodmap.workspace.v1';
   const UMASK_EXAMPLES = [0o011, 0o022, 0o027];
   const AUDIT_EXAMPLE = [
@@ -27,6 +28,9 @@
   }
   if (!remediationEngine) {
     throw new Error('ChmodMap remediation engine did not load');
+  }
+  if (!attackLabEngine) {
+    throw new Error('ChmodMap attack lab engine did not load');
   }
 
   function byId(id) {
@@ -165,6 +169,15 @@
     remediationRollbackOutput: byId('remediationRollbackOutput'),
     remediationCopyScriptButton: byId('remediationCopyScriptButton'),
     remediationCopyRollbackButton: byId('remediationCopyRollbackButton'),
+    attackLabScenarioRow: byId('attackLabScenarioRow'),
+    attackLabDiagram: byId('attackLabDiagram'),
+    attackLabLoadButton: byId('attackLabLoadButton'),
+    attackLabFixButton: byId('attackLabFixButton'),
+    attackLabViewLink: byId('attackLabViewLink'),
+    attackLabStatus: byId('attackLabStatus'),
+    attackLabCheckBody: byId('attackLabCheckBody'),
+    attackLabFixes: byId('attackLabFixes'),
+    attackLabNotes: byId('attackLabNotes'),
     toast: byId('toast'),
     statusLive: byId('statusLive')
   };
@@ -795,6 +808,7 @@
     renderFindings(simulation);
     renderPathLab();
     renderAclLab();
+    syncAttackLabStatus();
     restoreFocusSnapshot(focusSnapshot);
 
     if (settings.message) {
@@ -2119,6 +2133,260 @@
     });
   }
 
+  // Attack-Path Lab: every value shown here comes from attackLabEngine, which
+  // composes the chmod, ACL, and remediation engines.
+  const attackLabState = {
+    scenarioId: attackLabEngine.SCENARIOS[0].id
+  };
+
+  function makeElement(tagName, className, text) {
+    const element = document.createElement(tagName);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  function renderAttackScenarioRow() {
+    elements.attackLabScenarioRow.textContent = '';
+    for (const scenario of attackLabEngine.SCENARIOS) {
+      const button = makeElement('button', 'preset-button attack-scenario-button');
+      button.type = 'button';
+      button.setAttribute('data-attack-scenario-id', scenario.id);
+      button.appendChild(makeElement('span', 'preset-name', scenario.title));
+      button.appendChild(makeElement('span', 'preset-mode', scenario.badge));
+      button.appendChild(makeElement('span', 'preset-summary', scenario.summary));
+      elements.attackLabScenarioRow.appendChild(button);
+    }
+  }
+
+  // Draws one mode as ten ls -l cells. Bits the fix clears are marked in both
+  // the before and the after card, with a shape as well as a color.
+  function attackModeStrip(row, hardened) {
+    const CELL_KEYS = [null, 'ur', 'uw', 'ux', 'gr', 'gw', 'gx', 'or', 'ow', 'ox'];
+    const SPECIAL_CELLS = { ux: 'suid', gx: 'sgid', ox: 'sticky' };
+    const ls = hardened ? row.afterLs : row.beforeLs;
+    const strip = makeElement('div', 'attack-mode-strip');
+    strip.setAttribute('aria-hidden', 'true');
+    CELL_KEYS.forEach(function addCell(key, index) {
+      const cleared = key !== null && (row.clearedKeys.includes(key) || row.clearedKeys.includes(SPECIAL_CELLS[key]));
+      const stateClass = cleared ? (hardened ? ' is-closed' : ' is-risky') : '';
+      strip.appendChild(makeElement('span', 'attack-mode-cell' + stateClass, ls[index]));
+    });
+    return strip;
+  }
+
+  function attackObjectCard(row, hardened) {
+    const card = makeElement('div', 'attack-object');
+    card.appendChild(makeElement('code', 'attack-object-path', row.path));
+    card.appendChild(makeElement('span', 'attack-object-mode', (hardened ? row.afterOctal : row.beforeOctal) + ' ' + (hardened ? row.afterLs : row.beforeLs)));
+    card.appendChild(attackModeStrip(row, hardened));
+    if (hardened) {
+      const labels = engine.BIT_DEFINITIONS.filter(function wasCleared(definition) {
+        return row.clearedKeys.includes(definition.key);
+      }).map(function toLabel(definition) { return definition.label; });
+      card.appendChild(makeElement('p', 'attack-cleared', 'Cleared: ' + labels.join(', ')));
+    }
+    return card;
+  }
+
+  // Prints getfacl output unchanged and marks the lines the other state lacks.
+  function attackGetfacl(text, otherText, hardened) {
+    const otherLines = otherText.split('\n');
+    const output = makeElement('pre', 'attack-getfacl');
+    text.split('\n').forEach(function addLine(line, index) {
+      if (index > 0) output.appendChild(document.createTextNode('\n'));
+      const changed = !otherLines.includes(line);
+      output.appendChild(makeElement('span', changed ? (hardened ? 'is-closed' : 'is-risky') : '', line));
+    });
+    return output;
+  }
+
+  function attackStateCard(evaluation, phase, title) {
+    const result = evaluation[phase];
+    const hardened = phase === 'hardened';
+    const card = makeElement('li', 'attack-card attack-card-' + phase);
+    card.setAttribute('data-attack-phase', phase);
+    card.appendChild(makeElement('h3', 'attack-card-title', title));
+    // A blocked attacker is the good outcome here, so the hardened badge is green.
+    if (hardened) card.appendChild(makeElement('span', 'path-summary-badge path-badge-pass', result.verdict.label));
+    for (const row of evaluation.objects) {
+      card.appendChild(attackObjectCard(row, hardened));
+    }
+    if (evaluation.scenario.kind === 'umask') {
+      card.appendChild(makeElement('p', 'attack-umask', 'umask ' + result.creation.umaskOctal + ' creates files at ' + result.creation.fileModeOctal + ' and folders at ' + result.creation.directoryModeOctal + '.'));
+    }
+    if (result.acl) {
+      card.appendChild(attackGetfacl(result.acl.getfacl, evaluation[hardened ? 'vulnerable' : 'hardened'].acl.getfacl, hardened));
+    }
+    return card;
+  }
+
+  function attackExploitCard(evaluation) {
+    const card = makeElement('li', 'attack-card attack-card-exploit');
+    card.appendChild(makeElement('h3', 'attack-card-title', '2. Exploitation step'));
+    card.appendChild(makeElement('span', 'path-summary-badge ' + pathStatusBadgeClass(evaluation.vulnerable.verdict.status), evaluation.vulnerable.verdict.label));
+    const list = makeElement('ol', 'attack-trace');
+    for (const step of evaluation.scenario.attackSteps) {
+      list.appendChild(makeElement('li', '', step));
+    }
+    card.appendChild(list);
+    card.appendChild(makeElement('p', 'attack-reason', 'Engine result: ' + evaluation.vulnerable.reason));
+    return card;
+  }
+
+  function attackResultCell(columnName, check) {
+    const cell = document.createElement('td');
+    cell.setAttribute('data-column', columnName);
+    cell.appendChild(makeElement('span', 'acl-status-badge ' + (check.passed ? 'acl-status-pass' : 'acl-status-clamped'), check.passed ? 'Pass' : 'Fail'));
+    return cell;
+  }
+
+  function renderAttackChecks(evaluation) {
+    elements.attackLabCheckBody.textContent = '';
+    evaluation.vulnerable.checks.forEach(function addRow(check, index) {
+      const row = document.createElement('tr');
+      const heading = makeElement('th', '', check.label);
+      heading.setAttribute('scope', 'row');
+      row.appendChild(heading);
+      row.appendChild(attackResultCell('Before', check));
+      row.appendChild(attackResultCell('After', evaluation.hardened.checks[index]));
+      elements.attackLabCheckBody.appendChild(row);
+    });
+  }
+
+  function renderAttackFixes(evaluation) {
+    elements.attackLabFixes.textContent = '';
+    evaluation.fixes.forEach(function addFix(fix, index) {
+      const card = makeElement('div', 'command-card attack-fix-card');
+      card.appendChild(makeElement('h3', 'attack-fix-title', fix.title));
+      card.appendChild(makeElement('pre', 'attack-fix-text', fix.text));
+      const copyButton = makeElement('button', 'button button-quiet', 'Copy');
+      copyButton.type = 'button';
+      copyButton.setAttribute('data-attack-fix-index', String(index));
+      copyButton.setAttribute('aria-label', 'Copy commands, ' + fix.title);
+      card.appendChild(copyButton);
+      elements.attackLabFixes.appendChild(card);
+    });
+  }
+
+  // Compares the live workbench with a scenario phase, so the lab never claims a
+  // state is loaded after the visitor has edited it somewhere else on the page.
+  function attackPhaseIsLive(result) {
+    if (result.workbench) {
+      return state.mode === result.workbench.mode &&
+        state.objectType === result.workbench.objectType &&
+        state.umask === result.workbench.umask &&
+        state.targetName === result.workbench.targetName;
+    }
+    return aclLabState.targetName === result.aclLab.targetName &&
+      aclLabState.groupOperation.trim() === result.aclLab.groupOperation &&
+      aclEngine.formatAclLines(aclLabState.entries).join('\n') === aclEngine.formatAclLines(result.aclLab.entries).join('\n');
+  }
+
+  function syncAttackLabStatus() {
+    const vulnerable = attackLabEngine.evaluatePhase(attackLabState.scenarioId, 'vulnerable');
+    const hardened = attackLabEngine.evaluatePhase(attackLabState.scenarioId, 'hardened');
+    const livePhase = attackPhaseIsLive(vulnerable) ? 'vulnerable' : attackPhaseIsLive(hardened) ? 'hardened' : null;
+    const live = livePhase === 'hardened' ? hardened : vulnerable;
+
+    elements.attackLabLoadButton.setAttribute('aria-pressed', livePhase === 'vulnerable' ? 'true' : 'false');
+    elements.attackLabFixButton.setAttribute('aria-pressed', livePhase === 'hardened' ? 'true' : 'false');
+    elements.attackLabViewLink.setAttribute('href', vulnerable.workbench ? '#modePanel' : '#aclLabPanel');
+    elements.attackLabViewLink.textContent = vulnerable.workbench ? 'See it in the workbench' : 'See it in the ACL Lab';
+    elements.attackLabDiagram.querySelectorAll('[data-attack-phase]').forEach(function markLive(card) {
+      card.classList.toggle('is-live', card.getAttribute('data-attack-phase') === livePhase);
+    });
+
+    let message = 'Not loaded. The rest of the workbench is unchanged.';
+    if (livePhase !== null) {
+      message = (livePhase === 'vulnerable' ? 'Vulnerable state is live. ' : 'Fix is live. ') + (live.workbench
+        ? 'The workbench now shows ' + engine.formatOctal(state.mode) + ' on ' + state.targetName + ' with umask ' + engine.formatUmask(state.umask) + '.'
+        : 'The ACL Lab now shows mask::' + aclEngine.formatPermText(aclEngine.findMask(live.acl.entries).perms) + ' on ' + aclLabState.targetName + '.');
+    }
+    elements.attackLabStatus.textContent = message;
+    elements.attackLabStatus.classList.toggle('is-vulnerable', livePhase === 'vulnerable');
+    elements.attackLabStatus.classList.toggle('is-hardened', livePhase === 'hardened');
+  }
+
+  function renderAttackLab() {
+    const evaluation = attackLabEngine.evaluateScenario(attackLabState.scenarioId);
+    elements.attackLabScenarioRow.querySelectorAll('[data-attack-scenario-id]').forEach(function markActive(button) {
+      const active = button.getAttribute('data-attack-scenario-id') === attackLabState.scenarioId;
+      button.classList.toggle('is-active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+
+    elements.attackLabDiagram.textContent = '';
+    elements.attackLabDiagram.appendChild(attackStateCard(evaluation, 'vulnerable', '1. Current bits'));
+    elements.attackLabDiagram.appendChild(attackExploitCard(evaluation));
+    elements.attackLabDiagram.appendChild(attackStateCard(evaluation, 'hardened', '3. Hardened bits'));
+
+    renderAttackChecks(evaluation);
+    renderAttackFixes(evaluation);
+    elements.attackLabNotes.textContent = '';
+    for (const note of evaluation.scenario.notes) {
+      elements.attackLabNotes.appendChild(makeElement('li', '', note));
+    }
+    syncAttackLabStatus();
+  }
+
+  function applyAttackPhase(phase) {
+    const result = attackLabEngine.evaluatePhase(attackLabState.scenarioId, phase);
+    if (result.workbench) {
+      state.mode = result.workbench.mode;
+      state.objectType = result.workbench.objectType;
+      state.umask = result.workbench.umask;
+      state.targetName = result.workbench.targetName;
+      state.symbolic = '';
+      state.childOwnedByActor = false;
+      state.presetId = null;
+      elements.symbolicInput.value = '';
+      setError(elements.formError, '');
+      setError(elements.umaskSimError, '');
+    } else {
+      aclLabState.presetId = null;
+      aclLabState.entries = result.aclLab.entries.map(function copyEntry(entry) {
+        return { tag: entry.tag, qualifier: entry.qualifier, perms: entry.perms };
+      });
+      aclLabState.targetName = result.aclLab.targetName;
+      aclLabState.groupOperation = result.aclLab.groupOperation;
+    }
+    renderAll();
+    showToast(phase === 'vulnerable' ? 'Vulnerable state loaded.' : 'Least-privilege fix applied.');
+  }
+
+  function wireAttackLab() {
+    elements.attackLabScenarioRow.addEventListener('click', function onAttackScenarioClick(event) {
+      const button = event.target.closest('[data-attack-scenario-id]');
+      if (!button) return;
+      const scenario = attackLabEngine.scenarioById(button.getAttribute('data-attack-scenario-id'));
+      if (!scenario) return;
+      attackLabState.scenarioId = scenario.id;
+      renderAttackLab();
+      announce(scenario.title + ' scenario shown.');
+    });
+
+    elements.attackLabLoadButton.addEventListener('click', function onAttackLoad() {
+      applyAttackPhase('vulnerable');
+    });
+
+    elements.attackLabFixButton.addEventListener('click', function onAttackFix() {
+      applyAttackPhase('hardened');
+    });
+
+    elements.attackLabFixes.addEventListener('click', function onAttackFixCopy(event) {
+      const button = event.target.closest('[data-attack-fix-index]');
+      if (!button) return;
+      const fixes = attackLabEngine.hardeningFixes(attackLabState.scenarioId);
+      copyText(fixes[Number(button.getAttribute('data-attack-fix-index'))].text, 'Commands copied. Review them before running.');
+    });
+
+    // The ACL Lab redraws on its own, without renderAll, so follow its edits here.
+    for (const eventName of ['click', 'input', 'keyup']) {
+      elements.aclLabPanel.addEventListener(eventName, syncAttackLabStatus);
+    }
+  }
+
   function registerServiceWorker() {
     if (!('serviceWorker' in navigator)) return;
     if (!/^https?:$/.test(window.location.protocol)) return;
@@ -2134,6 +2402,9 @@
   wireEvents();
   renderAudit();
   renderDiffPresets();
+  renderAttackScenarioRow();
+  renderAttackLab();
+  wireAttackLab();
   renderAll({ message: 'ChmodMap ready.' });
   registerServiceWorker();
 })();
