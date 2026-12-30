@@ -4,6 +4,8 @@ ChmodMap is a standalone, offline-first POSIX file-permission workbench for Synt
 
 Live demo at https://aariv.xyz/chmodmap/
 
+Demo video: https://youtu.be/GR7r6mRqRkA
+
 Repo: https://github.com/draarivpatel-ui/chmodmap
 
 ## Run
@@ -17,7 +19,7 @@ npm test
 npm run check
 ```
 
-The suite runs 201 tests with 68433 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
+The suite runs 202 tests with 68,436 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
