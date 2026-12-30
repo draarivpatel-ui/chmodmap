@@ -1319,6 +1319,18 @@ tbody tr + tr {
   white-space: nowrap !important;
 }
 
+.app-footer {
+  border-top: 1px solid var(--line);
+  padding: 1rem 1.25rem;
+  text-align: center;
+}
+
+.app-footer p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .print-summary-card {
   display: none;
 }

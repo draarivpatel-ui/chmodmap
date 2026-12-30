@@ -1524,7 +1524,7 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(app.includes('hardeningPlan'));
 
   ok(sw.startsWith('(function runChmodMapServiceWorker()'));
-  ok(sw.includes("CACHE_PREFIX + 'v19'"));
+  ok(sw.includes("CACHE_PREFIX + 'v20'"));
   ok(sw.includes('./src/chmod_engine.js'));
   ok(sw.includes('./src/acl_engine.js'));
   ok(sw.includes('./src/app.js'));
@@ -1535,9 +1535,9 @@ test('HTML, CSS, app, manifest, and service worker expose required offline UI be
   ok(!JSON.stringify(manifest).includes('https://'));
 });
 
-test('service worker scopes all cache reads to chmodmap-v19 with ignoreSearch and synchronous waitUntil', async () => {
+test('service worker scopes all cache reads to chmodmap-v20 with ignoreSearch and synchronous waitUntil', async () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v19'"));
+  ok(source.includes("CACHE_PREFIX + 'v20'"));
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
 
@@ -1606,7 +1606,7 @@ test('service worker scopes all cache reads to chmodmap-v19 with ignoreSearch an
   deepEqual(deletedKeys, ['chmodmap-v5', 'chmodmap-v6', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9', 'chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12']);
   equal(claimCalls, 1);
 
-  store.set('chmodmap-v19 ./index.html', indexResponse);
+  store.set('chmodmap-v20 ./index.html', indexResponse);
 
   const waitUntilCalls = [];
   const respondWithCalls = [];
@@ -1621,7 +1621,7 @@ test('service worker scopes all cache reads to chmodmap-v19 with ignoreSearch an
   equal(assetResponse.url, 'https://chmodmap.test/styles.css');
   await waitUntilCalls[0];
   equal(putCalls.length, 1);
-  equal(putCalls[0].cache, 'chmodmap-v19');
+  equal(putCalls[0].cache, 'chmodmap-v20');
 
   const navWaits = [];
   const navRespondWith = [];
@@ -1636,15 +1636,15 @@ test('service worker scopes all cache reads to chmodmap-v19 with ignoreSearch an
 
   equal(matchCalls.length, 2);
   const assetMatch = matchCalls[0];
-  equal(assetMatch.cache, 'chmodmap-v19');
+  equal(assetMatch.cache, 'chmodmap-v20');
   equal(assetMatch.request.url, 'https://chmodmap.test/styles.css');
   equal(assetMatch.options.ignoreSearch, true);
   equal(Object.keys(assetMatch.options).length, 1);
   const navMatch = matchCalls[1];
-  equal(navMatch.cache, 'chmodmap-v19');
+  equal(navMatch.cache, 'chmodmap-v20');
   equal(navMatch.request, './index.html');
   equal(navMatch.options.ignoreSearch, true);
-  ok(openedCaches.every((name) => name === 'chmodmap-v19'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v20'));
 });
 
 test('print stylesheet hides all interactive content and shows only the 1-page summary card', () => {
@@ -2354,16 +2354,16 @@ test('diff simulator apply and undo round-trip across all preset commands', () =
   }
 });
 
-test('service worker uses chmodmap-v19 cache with prefix scoping and ignoreSearch', () => {
+test('service worker uses chmodmap-v20 cache with prefix scoping and ignoreSearch', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v19'"));
+  ok(source.includes("CACHE_PREFIX + 'v20'"));
   equal(source.includes("CACHE_PREFIX + 'v12'"), false);
   equal(source.includes('caches.match('), false);
   ok(source.includes('ignoreSearch: true'));
   ok(source.includes("const CACHE_PREFIX = 'chmodmap-'"));
 });
 
-test('service worker v18 activation deletes older chmodmap caches only', async () => {
+test('service worker activation deletes older chmodmap caches only', async () => {
   const source = readProjectFile('sw.js');
   const listeners = {};
   const deletedKeys = [];
@@ -2394,7 +2394,7 @@ test('service worker v18 activation deletes older chmodmap caches only', async (
   await activateWaits[0];
 
   deepEqual(deletedKeys.sort(), ['chmodmap-v10', 'chmodmap-v11', 'chmodmap-v12', 'chmodmap-v7', 'chmodmap-v8', 'chmodmap-v9']);
-  ok(openedCaches.every((name) => name === 'chmodmap-v19'));
+  ok(openedCaches.every((name) => name === 'chmodmap-v20'));
 });
 
 test('diff simulator UI elements exist in index.html and are wired in app.js', () => {
@@ -3697,9 +3697,9 @@ test('ACL lab responsive rules exist for mobile viewports', () => {
   ok(after430.includes('.acl-table'));
 });
 
-test('service worker precaches src/acl_engine.js in chmodmap-v19', () => {
+test('service worker precaches src/acl_engine.js in chmodmap-v20', () => {
   const source = readProjectFile('sw.js');
-  ok(source.includes("CACHE_PREFIX + 'v19'"));
+  ok(source.includes("CACHE_PREFIX + 'v20'"));
   ok(source.includes('./src/acl_engine.js'));
   ok(source.includes('./src/chmod_engine.js'));
   ok(source.includes('./src/app.js'));
@@ -4268,12 +4268,13 @@ test('remediation engine: app.js remediation code uses createElement not innerHT
   ok(fnBody.includes('textContent'), 'renderRemediation must use textContent');
 });
 
-test('sw.js precaches remediation_engine.js under chmodmap-v19', () => {
+test('sw.js precaches remediation_engine.js under chmodmap-v20', () => {
   const swSource = readProjectFile('sw.js');
 
-  ok(swSource.includes("'v19'"), 'sw.js must use cache name chmodmap-v19');
+  ok(swSource.includes("'v20'"), 'sw.js must use cache name chmodmap-v20');
   ok(swSource.includes('./src/remediation_engine.js'), 'sw.js must precache remediation_engine.js');
   ok(!swSource.includes("'v15'"), 'sw.js must not reference the old v15 cache');
+  ok(!swSource.includes("'v19'"), 'sw.js must not reference the old v19 cache');
 });
 
 test('index.html loads remediation_engine.js and has remediation panel', () => {
@@ -4703,6 +4704,12 @@ test('print summary card exists in HTML, is hidden on screen, and is the only pr
   ok(app.includes('printTarget'), 'app.js must reference printTarget element');
   ok(app.includes('printFindings'), 'app.js must reference printFindings element');
   ok(app.includes('printAclSummary'), 'app.js must reference printAclSummary element');
+});
+
+test('index.html footer contains the exact AI coding disclosure line', () => {
+  const html = readProjectFile('index.html');
+  ok(html.includes('<footer class="app-footer">'), 'index.html must have an app-footer element');
+  ok(html.includes('AI coding tools wrote most of the code and tests.'), 'index.html must contain "AI coding tools wrote most of the code and tests."');
 });
 
 test('assertion budget is satisfied', () => {
