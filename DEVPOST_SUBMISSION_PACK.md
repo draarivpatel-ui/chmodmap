@@ -48,4 +48,4 @@ The project is a static site with zero dependencies and no build step: semantic 
 - Version 10 headless Chromium verification across the same 6 configurations: all three scenarios loaded and fixed in the real workbench, 0 console/page errors, 0px horizontal overflow, lab touch targets >= 44px, lab text contrast >= 4.5:1, earlier panels in the same position as version 9 on load, and the lab working after an offline reload from the `chmodmap-v18` cache.
 - Version 11 headless Chromium verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, strictly 1-page PDF output on both US Letter (612x792pt) and A4 (595.92x841.92pt) in both themes confirmed via pdfinfo and pdftotext, and offline reload from the `chmodmap-v18` cache.
 
-AI assistance: AI coding tools wrote most of the code and tests under solo human direction.
+AI assistance: AI coding tools wrote most of the code and tests.
