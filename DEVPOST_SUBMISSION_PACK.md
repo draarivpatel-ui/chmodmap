@@ -42,7 +42,7 @@ The project is a static site with zero dependencies and no build step: semantic 
 
 ## Verification
 
-- `npm test`: 198 tests, all passing, 68372 assertions.
+- `npm test`: 201 tests, all passing, 68433 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/acl_engine.js, src/remediation_engine.js, src/attack_lab_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
 - Version 9 headless Chromium verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live preset switches + Apply Hardened Fix + Undo round-trip verified, remediation script builder verified with dry-run toggle and copy buttons.
 - Version 10 headless Chromium verification across the same 6 configurations: all three scenarios loaded and fixed in the real workbench, 0 console/page errors, 0px horizontal overflow, lab touch targets >= 44px, lab text contrast >= 4.5:1, earlier panels in the same position as version 9 on load, and the lab working after an offline reload from the `chmodmap-v18` cache.

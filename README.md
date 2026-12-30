@@ -17,7 +17,7 @@ npm test
 npm run check
 ```
 
-The suite runs 198 tests with 68372 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
+The suite runs 201 tests with 68433 assertions, all passing. `npm run check` validates syntax for all seven JavaScript files.
 
 No `npm install` step is needed because `dependencies` and `devDependencies` are empty.
 
