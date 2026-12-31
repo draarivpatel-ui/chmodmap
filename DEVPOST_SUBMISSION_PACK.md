@@ -4,6 +4,14 @@ Syntax Hacks 2026 submission. Live demo: https://aariv.xyz/chmodmap/
 Demo video: https://youtu.be/GR7r6mRqRkA
 Repo: https://github.com/draarivpatel-ui/chmodmap
 
+One wrong checkbox can let everyone on a computer change your file. See who can open it, change it or run it.
+
+Who can open your file, who can change it, and who can run it?
+
+Try it. Open https://aariv.xyz/chmodmap/. The practice file starts at 0644. Its owner can change it, and everyone else can only read it. Now tick the w box in the Other row. The number becomes 0646, and a warning says that any local user who can reach the file can now change it.
+
+It is a practice page. It never touches a real file on your computer.
+
 ## Inspiration
 
 POSIX permission bits are small, but the rules around them are not. Owner-class precedence, special bits, umask filtering, and sticky-directory deletion are easy to misread, and most chmod calculators show a mode without showing who can actually do what. We wanted a workbench that makes the whole decision visible, works fully offline, and never sends pasted listings to a remote service.
@@ -46,7 +54,7 @@ The project is a static site with zero dependencies and no build step: semantic 
 - `npm test`: 202 tests, all passing, 68,436 assertions.
 - `npm run check`: syntax check passes for src/chmod_engine.js, src/acl_engine.js, src/remediation_engine.js, src/attack_lab_engine.js, src/app.js, sw.js, and tests/chmodmap.test.mjs.
 - Version 9 headless Chromium verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, all mobile touch targets >= 44px, WCAG AA text contrast >= 4.5:1 and control borders >= 3.0:1 in both themes, live preset switches + Apply Hardened Fix + Undo round-trip verified, remediation script builder verified with dry-run toggle and copy buttons.
-- Version 10 headless Chromium verification across the same 6 configurations: all three scenarios loaded and fixed in the real workbench, 0 console/page errors, 0px horizontal overflow, lab touch targets >= 44px, lab text contrast >= 4.5:1, earlier panels in the same position as version 9 on load, and the lab working after an offline reload from the `chmodmap-v18` cache.
-- Version 11 headless Chromium verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, strictly 1-page PDF output on both US Letter (612x792pt) and A4 (595.92x841.92pt) in both themes confirmed via pdfinfo and pdftotext, and offline reload from the `chmodmap-v18` cache.
+- Version 10 headless Chromium verification across the same 6 configurations: all three scenarios loaded and fixed in the real workbench, 0 console/page errors, 0px horizontal overflow, lab touch targets >= 44px, lab text contrast >= 4.5:1, earlier panels in the same position as version 9 on load, and the lab working after an offline reload from the `chmodmap-v20` cache.
+- Version 11 headless Chromium verification across 6 configurations (320x568, 390x844, 1280x800 in light and dark themes): 0 console/page errors, 0px horizontal overflow, strictly 1-page PDF output on both US Letter (612x792pt) and A4 (595.92x841.92pt) in both themes confirmed via pdfinfo and pdftotext, and offline reload from the `chmodmap-v20` cache.
 
 AI assistance: AI coding tools wrote most of the code and tests.

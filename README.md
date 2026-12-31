@@ -1,5 +1,13 @@
 # ChmodMap
 
+One wrong checkbox can let everyone on a computer change your file. See who can open it, change it or run it.
+
+Who can open your file, who can change it, and who can run it?
+
+Try it. Open https://aariv.xyz/chmodmap/. The practice file starts at 0644. Its owner can change it, and everyone else can only read it. Now tick the w box in the Other row. The number becomes 0646, and a warning says that any local user who can reach the file can now change it.
+
+It is a practice page. It never touches a real file on your computer.
+
 ChmodMap is a standalone, offline-first POSIX file-permission workbench for Syntax Hacks 2026. It simulates chmod modes, special bits, symbolic clauses, umask creation, and effective access, and it checks modes for a short list of known risks. There is no build step.
 
 Live demo at https://aariv.xyz/chmodmap/
