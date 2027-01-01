@@ -1,14 +1,16 @@
 # ChmodMap - Devpost Submission Pack
 
 Syntax Hacks 2026 submission. Live demo: https://aariv.xyz/chmodmap/
-Demo video: https://youtu.be/GR7r6mRqRkA
+Demo video: https://youtu.be/ioxOlcxxBLE
 Repo: https://github.com/draarivpatel-ui/chmodmap
 
-One wrong checkbox can let everyone on a computer change your file. See who can open it, change it or run it.
+The file is locked, so how did someone swap it? See who can really change a file on a shared computer, and fix it.
 
-Who can open your file, who can change it, and who can run it?
+A backup script runs every night as the administrator. Only its owner can edit the file. Could another user still tamper with it?
 
-Try it. Open https://aariv.xyz/chmodmap/. The practice file starts at 0644. Its owner can change it, and everyone else can only read it. Now tick the w box in the Other row. The number becomes 0646, and a warning says that any local user who can reach the file can now change it.
+Yes, if the folder around it is open. They can move your file away and put their own there with the same name. That night, the computer runs theirs.
+
+Try it. Open https://aariv.xyz/chmodmap/, find SUID Backup Script and press Load Vulnerable State. The check of the file alone finds nothing. The check of the whole path finds the folder. Now press Apply Least-Privilege Fix. File and folder go to 0750, and other users are blocked.
 
 It is a practice page. It never touches a real file on your computer.
 
